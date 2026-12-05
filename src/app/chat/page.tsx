@@ -265,7 +265,7 @@ export default function StudyChatbotPage() {
           {/* Chat Thread */}
           <GlassCard
             accent="indigo"
-            className="flex min-h-[520px] flex-col justify-between p-5 lg:col-span-8"
+            className="flex min-h-[540px] lg:h-[calc(100vh-200px)] flex-col justify-between p-5 lg:col-span-8"
           >
             <div className="flex-1 space-y-4 overflow-y-auto pr-1">
               {messages.length === 0 ? (
@@ -298,10 +298,10 @@ export default function StudyChatbotPage() {
                       <div
                         className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                           isUser
-                            ? "bg-indigo-600/35 text-white border border-indigo-400/35"
+                            ? "bg-gradient-to-br from-indigo-600/45 to-violet-600/35 text-white border border-indigo-400/35 shadow-[0_6px_20px_-8px_rgba(99,102,241,0.5)]"
                             : msg.isError
                             ? "bg-rose-950/40 text-rose-200 border border-rose-500/35"
-                            : "bg-slate-950/75 text-slate-200 border border-slate-800"
+                            : "bg-[#040711]/80 text-slate-200 border border-white/10"
                         }`}
                       >
                         <p className="whitespace-pre-wrap">{msg.content}</p>
@@ -368,14 +368,14 @@ export default function StudyChatbotPage() {
                 onChange={(e) => setQuestionInput(e.target.value)}
                 disabled={isSending || aiConfigured === false}
                 placeholder="Ask a question about your study material..."
-                className="flex-1 rounded-xl border border-slate-700/80 bg-slate-950/80 px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none disabled:opacity-50"
+                className="min-w-0 flex-1 rounded-xl border border-slate-700/80 bg-slate-950/80 px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none disabled:opacity-50"
               />
               <button
                 type="submit"
                 disabled={
                   isSending || !questionInput.trim() || aiConfigured === false
                 }
-                className="gradient-border-btn inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-45"
+                className="gradient-border-btn inline-flex shrink-0 items-center gap-2 rounded-xl px-5 py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <Send className="h-4 w-4" />
                 Ask

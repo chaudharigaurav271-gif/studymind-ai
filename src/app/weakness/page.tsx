@@ -303,7 +303,7 @@ export default function WeaknessDetectorPage() {
                     </div>
                   </div>
 
-                  <div className="mt-4 rounded-xl border border-slate-800/80 bg-slate-950/55 p-3 text-xs text-slate-300">
+                  <div className="mt-4 rounded-xl border border-white/[0.08] border-l-2 border-l-indigo-400 bg-[#040711]/70 p-3 text-xs text-slate-300">
                     <span className="font-semibold text-indigo-300">
                       Revision Tip:{" "}
                     </span>

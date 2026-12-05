@@ -374,7 +374,7 @@ export default function SmartNotesPage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Sidebar */}
         <div className="space-y-4 lg:col-span-4">
-          <GlassCard className="p-4">
+          <GlassCard className="p-4 space-y-3">
             <div className="relative">
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
               <input
@@ -382,8 +382,28 @@ export default function SmartNotesPage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Filter definitions, points, examples..."
-                className="w-full rounded-xl border border-slate-700/80 bg-slate-950/70 py-2 pl-9 pr-3 text-sm text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
+                className="w-full rounded-xl border border-white/10 bg-[#040711]/75 py-2 pl-9 pr-3 text-sm text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
               />
+            </div>
+
+            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pt-1">
+              {[
+                { label: "Summary", href: "#section-summary" },
+                { label: `Definitions (${filteredDefinitions.length})`, href: "#section-definitions" },
+                { label: `Key Points (${filteredKeyPoints.length})`, href: "#section-keypoints" },
+                { label: `Examples (${filteredExamples.length})`, href: "#section-examples" },
+                ...(activeNote.examQuestions?.length
+                  ? [{ label: `Exam Qs (${activeNote.examQuestions.length})`, href: "#section-exam" }]
+                  : []),
+              ].map((pill) => (
+                <a
+                  key={pill.href}
+                  href={pill.href}
+                  className="shrink-0 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] font-medium text-slate-300 transition hover:border-indigo-400/45 hover:bg-indigo-500/15 hover:text-white"
+                >
+                  {pill.label}
+                </a>
+              ))}
             </div>
           </GlassCard>
 
@@ -455,6 +475,7 @@ export default function SmartNotesPage() {
 
         {/* Structured Notes Content */}
         <div className="space-y-6 lg:col-span-8">
+          <div id="section-summary">
           <GlassCard accent="indigo" className="p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <StatusBadge
@@ -492,8 +513,10 @@ export default function SmartNotesPage() {
               </p>
             </div>
           </GlassCard>
+          </div>
 
           {/* Definitions */}
+          <div id="section-definitions">
           <GlassCard className="p-6">
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
@@ -538,8 +561,10 @@ export default function SmartNotesPage() {
               ))}
             </div>
           </GlassCard>
+          </div>
 
           {/* Key Points */}
+          <div id="section-keypoints">
           <GlassCard className="p-6">
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
@@ -582,8 +607,10 @@ export default function SmartNotesPage() {
               ))}
             </div>
           </GlassCard>
+          </div>
 
           {/* Worked Examples */}
+          <div id="section-examples">
           <GlassCard className="p-6">
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
@@ -623,43 +650,57 @@ export default function SmartNotesPage() {
               ))}
             </div>
           </GlassCard>
+          </div>
 
           {/* Important Exam Questions */}
           {activeNote.examQuestions && activeNote.examQuestions.length > 0 && (
+            <div id="section-exam">
             <GlassCard accent="violet" className="p-6">
-              <div className="mb-4 flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-500/15 text-indigo-300">
-                  <HelpCircle className="h-4 w-4" />
+              <div className="mb-4 flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-rose-500/15 text-rose-300">
+                    <HelpCircle className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-semibold text-white">
+                      Important Exam Questions
+                    </h3>
+                    <p className="text-xs text-slate-400">
+                      Click Answer Hint to self-test before revealing
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <h3 className="text-base font-semibold text-white">
-                    Important Exam Questions
-                  </h3>
-                  <p className="text-xs text-slate-400">
-                    Likely test questions & answer hints
-                  </p>
-                </div>
+                <StatusBadge
+                  variant="info"
+                  label={`${activeNote.examQuestions.length} Questions`}
+                />
               </div>
 
               <div className="space-y-3">
                 {activeNote.examQuestions.map((eq, idx) => (
                   <div
                     key={eq.id}
-                    className="rounded-xl border border-indigo-500/20 bg-slate-950/55 p-4"
+                    className="rounded-xl border border-white/[0.08] bg-[#040711]/70 p-4 space-y-2.5"
                   >
                     <p className="text-sm font-semibold text-white">
                       Q{idx + 1}. {eq.question}
                     </p>
-                    <p className="mt-2 text-xs leading-relaxed text-indigo-200/90">
-                      <span className="font-semibold text-indigo-300">
-                        Answer Hint:{" "}
-                      </span>
-                      {eq.answerHint}
-                    </p>
+                    <details className="group">
+                      <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-full border border-indigo-400/30 bg-indigo-500/15 px-3 py-1 text-[11px] font-semibold text-indigo-200 transition hover:bg-indigo-500/25">
+                        <span>Reveal Answer Hint</span>
+                      </summary>
+                      <div className="mt-2.5 rounded-xl border border-indigo-500/25 bg-indigo-950/30 p-3 text-xs leading-relaxed text-indigo-100">
+                        <span className="font-semibold text-indigo-300">
+                          Hint:{" "}
+                        </span>
+                        {eq.answerHint}
+                      </div>
+                    </details>
                   </div>
                 ))}
               </div>
             </GlassCard>
+            </div>
           )}
         </div>
       </div>

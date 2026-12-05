@@ -272,7 +272,7 @@ export default function PersonalStudyPlanPage() {
           </div>
 
           {aiStudyPlan && (
-            <div className="mt-4 rounded-xl border border-indigo-500/25 bg-indigo-950/25 p-3.5 text-xs leading-relaxed text-indigo-100">
+            <div className="mt-4 rounded-xl border border-indigo-500/25 border-l-2 border-l-indigo-400 bg-indigo-950/25 p-3.5 text-xs leading-relaxed text-indigo-100">
               <span className="font-semibold text-indigo-300">
                 AI Plan Strategy:{" "}
               </span>

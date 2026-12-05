@@ -310,6 +310,7 @@ function TeachMeContent() {
         <div className="inline-flex self-start rounded-xl border border-slate-800 bg-slate-950/75 p-1">
           <button
             type="button"
+            aria-pressed={mode === "mcq"}
             onClick={() => setMode("mcq")}
             className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition sm:text-sm ${
               mode === "mcq"
@@ -322,6 +323,7 @@ function TeachMeContent() {
           </button>
           <button
             type="button"
+            aria-pressed={mode === "teach"}
             onClick={() => setMode("teach")}
             className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition sm:text-sm ${
               mode === "teach"
@@ -337,25 +339,42 @@ function TeachMeContent() {
         {/* Difficulty & Timer Pill */}
         {mode === "mcq" && (
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/75 px-3 py-2 text-xs font-mono text-indigo-200">
+            <div
+              role="group"
+              aria-label="Quiz difficulty"
+              className="inline-flex items-center gap-1 rounded-xl border border-white/10 bg-[#040711]/75 p-1"
+            >
+              {(["mixed", "easy", "medium", "hard"] as const).map((lvl) => (
+                <button
+                  key={lvl}
+                  type="button"
+                  aria-pressed={difficulty === lvl}
+                  onClick={() => {
+                    setDifficulty(lvl);
+                    handleResetQuiz();
+                  }}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition ${
+                    difficulty === lvl
+                      ? "bg-indigo-500 text-white shadow-sm"
+                      : "text-slate-400 hover:text-white"
+                  }`}
+                >
+                  {lvl}
+                </button>
+              ))}
+            </div>
+
+            <div className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#040711]/75 px-3 py-2 text-xs font-mono text-indigo-200">
               <Clock className="h-3.5 w-3.5 text-indigo-400" />
               <span>{formatElapsed(elapsedSeconds)}</span>
             </div>
 
-            <select
-              aria-label="Select quiz difficulty"
-              value={difficulty}
-              onChange={(e) => {
-                setDifficulty(e.target.value as "mixed" | QuizDifficulty);
-                handleResetQuiz();
-              }}
-              className="rounded-xl border border-slate-700/80 bg-slate-900/90 px-3 py-2 text-xs font-medium text-slate-200 focus:border-indigo-400 focus:outline-none"
-            >
-              <option value="mixed">Difficulty: Mixed</option>
-              <option value="easy">Easy</option>
-              <option value="medium">Medium</option>
-              <option value="hard">Hard</option>
-            </select>
+            <div className="rounded-xl border border-white/10 bg-[#040711]/75 px-3 py-2 text-xs font-medium text-slate-300">
+              <span className="font-semibold text-white">
+                {Object.keys(selectedAnswers).length}
+              </span>{" "}
+              of {activeQuestions.length} answered
+            </div>
 
             {activeDocument && (
               <button
@@ -482,13 +501,14 @@ function TeachMeContent() {
                       {q.question}
                     </h3>
 
-                    <div className="mt-4 space-y-2">
+                    <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                       {q.options.map((opt, optIdx) => {
                         const isSelected = chosen === optIdx;
                         const showRight =
                           quizSubmitted && optIdx === q.correctIndex;
                         const showWrong =
                           quizSubmitted && isSelected && optIdx !== q.correctIndex;
+                        const letter = String.fromCharCode(65 + optIdx);
 
                         return (
                           <button
@@ -501,17 +521,32 @@ function TeachMeContent() {
                                 [q.id]: optIdx,
                               }))
                             }
-                            className={`flex w-full items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left text-sm transition ${
+                            className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-3 text-left text-sm transition ${
                               showRight
                                 ? "border-emerald-400/60 bg-emerald-500/15 text-emerald-100"
                                 : showWrong
                                 ? "border-rose-400/60 bg-rose-500/15 text-rose-100"
                                 : isSelected
-                                ? "border-indigo-400/60 bg-indigo-500/20 text-white"
-                                : "border-slate-800/80 bg-slate-950/55 text-slate-300 hover:border-slate-700 hover:text-white"
+                                ? "border-indigo-400/60 bg-indigo-500/20 text-white shadow-[0_0_20px_-8px_rgba(99,102,241,0.5)]"
+                                : "border-white/10 bg-[#040711]/60 text-slate-300 hover:border-indigo-400/35 hover:text-white"
                             }`}
                           >
-                            <span>{opt}</span>
+                            <div className="flex items-center gap-3 min-w-0">
+                              <span
+                                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-bold ${
+                                  showRight
+                                    ? "bg-emerald-500/25 text-emerald-200"
+                                    : showWrong
+                                    ? "bg-rose-500/25 text-rose-200"
+                                    : isSelected
+                                    ? "bg-indigo-500 text-white"
+                                    : "bg-white/[0.06] text-slate-400"
+                                }`}
+                              >
+                                {letter}
+                              </span>
+                              <span className="leading-snug">{opt}</span>
+                            </div>
                             {showRight && (
                               <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
                             )}
@@ -595,15 +630,57 @@ function TeachMeContent() {
                 </div>
               ) : (
                 <div className="mt-4 space-y-4">
-                  <div className="rounded-2xl border border-indigo-500/30 bg-indigo-950/30 p-4 text-center">
-                    <div className="text-3xl font-bold text-white">
-                      {quizScore} / {activeQuestions.length}
-                    </div>
-                    <div className="mt-1 text-xs font-medium text-indigo-200">
-                      {Math.round((quizScore / activeQuestions.length) * 100)}%
-                      Accuracy • Time: {formatElapsed(elapsedSeconds)}
-                    </div>
-                  </div>
+                  {(() => {
+                    const pct = Math.round(
+                      (quizScore / Math.max(1, activeQuestions.length)) * 100
+                    );
+                    const circumference = 213.6;
+                    const dashOffset =
+                      circumference - (pct / 100) * circumference;
+                    return (
+                      <div className="flex items-center gap-4 rounded-2xl border border-indigo-500/30 bg-indigo-950/30 p-4">
+                        <div className="relative h-20 w-20 shrink-0">
+                          <svg className="h-20 w-20 -rotate-90" viewBox="0 0 80 80">
+                            <circle
+                              cx="40"
+                              cy="40"
+                              r="34"
+                              fill="none"
+                              stroke="rgba(148, 163, 184, 0.16)"
+                              strokeWidth="7"
+                            />
+                            <circle
+                              cx="40"
+                              cy="40"
+                              r="34"
+                              fill="none"
+                              stroke="#6366F1"
+                              strokeDasharray={circumference}
+                              strokeDashoffset={dashOffset}
+                              strokeLinecap="round"
+                              strokeWidth="7"
+                            />
+                          </svg>
+                          <div className="absolute inset-0 flex items-center justify-center">
+                            <span className="font-mono text-base font-bold text-white">
+                              {pct}%
+                            </span>
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[11px] font-semibold uppercase tracking-wider text-indigo-300">
+                            Session Result
+                          </div>
+                          <div className="text-2xl font-extrabold text-white">
+                            {quizScore} / {activeQuestions.length}
+                          </div>
+                          <div className="mt-0.5 text-xs font-mono text-slate-300">
+                            Time: {formatElapsed(elapsedSeconds)}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   {incorrectAnswers.length > 0 ? (
                     <div className="space-y-2.5">
@@ -739,7 +816,7 @@ function TeachMeContent() {
                     >
                       Your Explanation
                     </label>
-                    <span className="text-xs text-slate-400">
+                    <span className="rounded-full border border-indigo-400/25 bg-indigo-500/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-indigo-200">
                       {wordCount} words
                     </span>
                   </div>
@@ -829,7 +906,7 @@ function TeachMeContent() {
                 </div>
               ) : (
                 <div className="mt-4 space-y-4">
-                  <div className="rounded-xl border border-violet-500/25 bg-violet-950/20 p-3.5 text-xs leading-relaxed text-violet-100 sm:text-sm">
+                  <div className="rounded-xl border border-violet-500/25 border-l-2 border-l-violet-400 bg-violet-950/25 p-3.5 text-xs leading-relaxed text-violet-100 sm:text-sm">
                     {aiTeachResult.overallSummary}
                   </div>
 

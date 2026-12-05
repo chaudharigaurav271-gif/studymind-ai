@@ -1,102 +1,79 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import Link from "next/link";
 import {
-  AlertTriangle,
+  AlertCircle,
   ArrowRight,
   Bot,
   CheckCircle2,
+  ClipboardPaste,
   FileSpreadsheet,
   FileText,
-  FileType2,
-  Link2,
-  Loader2,
-  Presentation,
+  FolderOpen,
   Sparkles,
   Trash2,
-  Type,
   UploadCloud,
   Youtube,
 } from "lucide-react";
+import { AiSetupBanner } from "@/components/ui/AiSetupBanner";
 import { GlassCard } from "@/components/ui/GlassCard";
+import { JourneyStepBar } from "@/components/ui/JourneyStepBar";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { JourneyStepBar } from "@/components/ui/JourneyStepBar";
-import { AiSetupBanner } from "@/components/ui/AiSetupBanner";
 import { useStudy } from "@/context/StudyContext";
 import { formatFileSize, validateStudyDocumentFile } from "@/lib/pdfUpload";
-import { MaterialSourceType } from "@/types/study";
+import type { ExtractedDocument } from "@/types/study";
 
 type UploadTab = "file" | "youtube" | "text";
 
-export default function UploadMaterialPage() {
+const SUBJECT_PRESETS = [
+  "Operating Systems",
+  "Computer Networks",
+  "Database Systems",
+  "Data Structures & Algorithms",
+  "Machine Learning",
+  "General Studies",
+];
+
+export default function UploadPage() {
   const {
     extractedDocuments,
     activeDocument,
     setActiveDocumentId,
     addExtractedDocument,
     removeExtractedDocument,
-    materials,
-    removeMaterial,
   } = useStudy();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const progressTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const [activeTab, setActiveTab] = useState<UploadTab>("file");
+  const [tab, setTab] = useState<UploadTab>("file");
+  const [subject, setSubject] = useState("Operating Systems");
   const [isDragging, setIsDragging] = useState(false);
-  const [subject, setSubject] = useState("Machine Learning");
-  const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
-  const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
-  // Extraction progress state
+  const [selectedFile, setSelectedFile] = useState<{
+    name: string;
+    size: number;
+  } | null>(null);
   const [isExtracting, setIsExtracting] = useState(false);
-  const [extractProgress, setExtractProgress] = useState(0);
-  const [extractStatusLabel, setExtractStatusLabel] = useState("");
-  const [pendingFileName, setPendingFileName] = useState<string | null>(null);
-  const [pendingFileSize, setPendingFileSize] = useState<string | null>(null);
+  const [progressPercent, setProgressPercent] = useState(0);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // YouTube tab state
+  // YouTube & Pasted Text state
   const [youtubeUrl, setYoutubeUrl] = useState("");
   const [youtubeTitle, setYoutubeTitle] = useState("");
-
-  // Pasted text tab state
-  const [textTitle, setTextTitle] = useState("");
+  const [pastedTitle, setPastedTitle] = useState("");
   const [pastedText, setPastedText] = useState("");
 
-  useEffect(() => {
-    return () => {
-      if (progressTimerRef.current) {
-        clearInterval(progressTimerRef.current);
-      }
-    };
-  }, []);
+  // Extracted text page preview filter
+  const [previewPageIndex, setPreviewPageIndex] = useState<number | "all">("all");
 
-  const stopProgressTimer = () => {
-    if (progressTimerRef.current) {
-      clearInterval(progressTimerRef.current);
-      progressTimerRef.current = null;
-    }
-  };
+  const handleFileUpload = async (file: File) => {
+    setErrorMessage(null);
+    setStatusMessage(null);
+    setSelectedFile({ name: file.name, size: file.size });
 
-  const openFilePicker = () => {
-    if (isExtracting) return;
-    fileInputRef.current?.click();
-  };
-
-  const handleFileSelection = async (fileList: FileList | null) => {
-    if (!fileList || fileList.length === 0) return;
-
-    setErrorBanner(null);
-    setFeedbackBanner(null);
-
-    if (fileList.length > 1) {
-      setErrorBanner("Please upload one document at a time.");
-      return;
-    }
-
-    const file = fileList[0];
     const validation = validateStudyDocumentFile({
       name: file.name,
       type: file.type,
@@ -104,770 +81,714 @@ export default function UploadMaterialPage() {
     });
 
     if (!validation.valid) {
-      setErrorBanner(validation.error ?? "Unsupported file.");
+      setErrorMessage(validation.error ?? "Invalid file format.");
       return;
     }
 
-    const formattedSize = formatFileSize(file.size);
     setIsExtracting(true);
-    setPendingFileName(file.name);
-    setPendingFileSize(formattedSize);
-    setExtractProgress(18);
-    setExtractStatusLabel("Uploading & reading file...");
+    setProgressPercent(25);
+    setStatusMessage(`Uploading and reading "${file.name}"...`);
 
-    stopProgressTimer();
-    progressTimerRef.current = setInterval(() => {
-      setExtractProgress((prev) => {
-        if (prev >= 86) return prev;
-        if (prev >= 55) setExtractStatusLabel("Extracting text from pages...");
-        return prev + 10;
-      });
-    }, 180);
+    const progressTimer = window.setInterval(() => {
+      setProgressPercent((prev) => (prev < 88 ? prev + 9 : prev));
+    }, 220);
 
     try {
       const formData = new FormData();
       formData.append("file", file);
-      formData.append("subject", subject);
+      formData.append("subject", subject.trim() || "General Studies");
 
-      const response = await fetch("/api/extract", {
+      const res = await fetch("/api/extract", {
         method: "POST",
         body: formData,
       });
 
-      const payload = (await response.json()) as {
-        document?: Parameters<typeof addExtractedDocument>[0];
+      const data = (await res.json()) as {
+        document?: ExtractedDocument;
         error?: string;
       };
 
-      stopProgressTimer();
-
-      if (!response.ok || !payload.document) {
-        setIsExtracting(false);
-        setExtractProgress(0);
-        setPendingFileName(null);
-        setPendingFileSize(null);
-        setErrorBanner(
-          payload.error ?? `Could not extract text from "${file.name}".`
-        );
-        return;
+      if (!res.ok || !data.document) {
+        throw new Error(data.error ?? "Failed to extract text from file.");
       }
 
-      setExtractProgress(100);
-      setExtractStatusLabel("Extraction complete!");
-      addExtractedDocument(payload.document);
-
-      setTimeout(() => {
-        setIsExtracting(false);
-        setExtractProgress(0);
-        setPendingFileName(null);
-        setPendingFileSize(null);
-        setFeedbackBanner(
-          `Extracted ${payload.document!.wordCount} words across ${payload.document!.pageCount} ${
-            payload.document!.pageCount === 1 ? "page" : "pages"
-          } from "${payload.document!.fileName ?? payload.document!.title}".`
-        );
-      }, 240);
-    } catch {
-      stopProgressTimer();
-      setIsExtracting(false);
-      setExtractProgress(0);
-      setPendingFileName(null);
-      setPendingFileSize(null);
-      setErrorBanner(
-        "Network or server error while extracting document text. Please try again."
+      setProgressPercent(100);
+      addExtractedDocument(data.document);
+      setPreviewPageIndex("all");
+      setStatusMessage(
+        `Extracted ${data.document.wordCount.toLocaleString()} words across ${
+          data.document.pageCount
+        } ${data.document.pageCount === 1 ? "page" : "pages"} from "${file.name}".`
       );
+    } catch (err) {
+      setProgressPercent(0);
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : "Could not extract text from the uploaded file."
+      );
+    } finally {
+      window.clearInterval(progressTimer);
+      setIsExtracting(false);
     }
   };
 
-  const handleYouTubeSubmit = async (e: React.FormEvent) => {
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      void handleFileUpload(file);
+    }
+    e.target.value = "";
+  };
+
+  const handleDragEnter = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
-    setErrorBanner(null);
-    setFeedbackBanner(null);
+    e.stopPropagation();
+    setIsDragging(true);
+  };
+
+  const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!isDragging) setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.currentTarget === e.target) {
+      setIsDragging(false);
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+
+    const file = e.dataTransfer.files?.[0];
+    if (file) {
+      void handleFileUpload(file);
+    }
+  };
+
+  const handleYoutubeExtract = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage(null);
+    setStatusMessage(null);
 
     if (!youtubeUrl.trim()) {
-      setErrorBanner("Please enter a YouTube URL.");
+      setErrorMessage("Please paste a valid YouTube lecture URL.");
       return;
     }
 
     setIsExtracting(true);
-    setPendingFileName(youtubeTitle.trim() || youtubeUrl.trim());
-    setPendingFileSize("YouTube Captions");
-    setExtractProgress(35);
-    setExtractStatusLabel("Fetching YouTube video captions...");
+    setProgressPercent(35);
+    setStatusMessage("Fetching YouTube lecture transcript...");
 
     try {
-      const response = await fetch("/api/extract", {
+      const res = await fetch("/api/extract", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           mode: "youtube",
           url: youtubeUrl.trim(),
-          title: youtubeTitle.trim(),
-          subject,
+          title: youtubeTitle.trim() || undefined,
+          subject: subject.trim() || "General Studies",
         }),
       });
 
-      const payload = (await response.json()) as {
-        document?: Parameters<typeof addExtractedDocument>[0];
+      const data = (await res.json()) as {
+        document?: ExtractedDocument;
         error?: string;
       };
 
-      if (!response.ok || !payload.document) {
-        setIsExtracting(false);
-        setExtractProgress(0);
-        setPendingFileName(null);
-        setPendingFileSize(null);
-        setErrorBanner(
-          payload.error ?? "Could not extract captions from this YouTube URL."
+      if (!res.ok || !data.document) {
+        throw new Error(
+          data.error ?? "Failed to fetch captions from this YouTube video."
         );
-        return;
       }
 
-      setExtractProgress(100);
-      addExtractedDocument(payload.document);
-      setIsExtracting(false);
-      setExtractProgress(0);
-      setPendingFileName(null);
-      setPendingFileSize(null);
+      setProgressPercent(100);
+      addExtractedDocument(data.document);
+      setPreviewPageIndex("all");
       setYoutubeUrl("");
       setYoutubeTitle("");
-      setFeedbackBanner(
-        `Extracted ${payload.document.wordCount} words from YouTube video "${payload.document.title}".`
+      setStatusMessage(
+        `Extracted ${data.document.wordCount.toLocaleString()} words from "${data.document.title}".`
       );
-    } catch {
+    } catch (err) {
+      setProgressPercent(0);
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : "Could not extract YouTube transcript."
+      );
+    } finally {
       setIsExtracting(false);
-      setExtractProgress(0);
-      setPendingFileName(null);
-      setPendingFileSize(null);
-      setErrorBanner("Failed to reach extraction endpoint for YouTube URL.");
     }
   };
 
-  const handleTextSubmit = async (e: React.FormEvent) => {
+  const handleTextExtract = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorBanner(null);
-    setFeedbackBanner(null);
+    setErrorMessage(null);
+    setStatusMessage(null);
 
-    const trimmed = pastedText.trim();
-    if (trimmed.length < 30) {
-      setErrorBanner("Please paste at least 30 characters of study material.");
+    if (pastedText.trim().length < 25) {
+      setErrorMessage(
+        "Please enter at least a few sentences of study material (minimum 25 characters)."
+      );
       return;
     }
 
     setIsExtracting(true);
-    setExtractProgress(50);
-    setExtractStatusLabel("Processing pasted study notes...");
+    setProgressPercent(45);
+    setStatusMessage("Processing your pasted study notes...");
 
     try {
-      const response = await fetch("/api/extract", {
+      const res = await fetch("/api/extract", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           mode: "text",
-          title: textTitle.trim(),
-          text: trimmed,
-          subject,
+          title: pastedTitle.trim() || "Pasted Study Notes",
+          text: pastedText.trim(),
+          subject: subject.trim() || "General Studies",
         }),
       });
 
-      const payload = (await response.json()) as {
-        document?: Parameters<typeof addExtractedDocument>[0];
+      const data = (await res.json()) as {
+        document?: ExtractedDocument;
         error?: string;
       };
 
-      if (!response.ok || !payload.document) {
-        setIsExtracting(false);
-        setExtractProgress(0);
-        setErrorBanner(payload.error ?? "Could not save pasted text.");
-        return;
+      if (!res.ok || !data.document) {
+        throw new Error(data.error ?? "Could not process study text.");
       }
 
-      setExtractProgress(100);
-      addExtractedDocument(payload.document);
-      setIsExtracting(false);
-      setExtractProgress(0);
-      setTextTitle("");
+      setProgressPercent(100);
+      addExtractedDocument(data.document);
+      setPreviewPageIndex("all");
+      setPastedTitle("");
       setPastedText("");
-      setFeedbackBanner(
-        `Prepared "${payload.document.title}" (${payload.document.wordCount} words) for AI study tools.`
+      setStatusMessage(
+        `Saved "${data.document.title}" (${data.document.wordCount.toLocaleString()} words).`
       );
-    } catch {
+    } catch (err) {
+      setProgressPercent(0);
+      setErrorMessage(
+        err instanceof Error ? err.message : "Could not save study text."
+      );
+    } finally {
       setIsExtracting(false);
-      setExtractProgress(0);
-      setErrorBanner("Failed to process pasted text.");
     }
   };
 
-  const sourceBadge = (type: MaterialSourceType) => {
-    switch (type) {
-      case "pdf":
-        return {
-          label: "PDF",
-          icon: FileText,
-          color: "text-rose-300 bg-rose-500/15 border-rose-500/30",
-        };
-      case "docx":
-        return {
-          label: "DOCX",
-          icon: FileType2,
-          color: "text-sky-300 bg-sky-500/15 border-sky-500/30",
-        };
-      case "pptx":
-        return {
-          label: "PPTX",
-          icon: Presentation,
-          color: "text-amber-300 bg-amber-500/15 border-amber-500/30",
-        };
-      case "youtube":
-        return {
-          label: "YOUTUBE",
-          icon: Youtube,
-          color: "text-red-300 bg-red-500/15 border-red-500/30",
-        };
-      case "text":
-        return {
-          label: "TEXT",
-          icon: Type,
-          color: "text-violet-300 bg-violet-500/15 border-violet-500/30",
-        };
-    }
-  };
-
-  const wordCount = pastedText.trim() ? pastedText.trim().split(/\s+/).length : 0;
+  const previewText =
+    !activeDocument
+      ? ""
+      : previewPageIndex === "all"
+      ? activeDocument.extractedText
+      : activeDocument.pages[previewPageIndex]?.text ?? activeDocument.extractedText;
 
   return (
     <div className="space-y-6">
-      <JourneyStepBar currentStep={1} compact />
+      <JourneyStepBar compact currentStep={1} />
 
       <PageHeader
-        eyebrow="Step 1 of 6"
-        title="Upload & Extract Study Material"
-        description="Upload a PDF, Word doc (.docx), or PowerPoint (.pptx), paste a YouTube URL, or paste your class notes. We extract the real text for Gemini AI."
+        eyebrow="Step 1 of 6 • Smart Material Upload"
+        title="Upload Study Material"
+        description="Drop a PDF, Word doc (.docx), PowerPoint (.pptx), YouTube lecture link, or paste notes to extract real text."
         badgeText={
           extractedDocuments.length > 0
-            ? `${extractedDocuments.length} Extracted`
-            : "Ready to Upload"
+            ? `${extractedDocuments.length} Material(s) Ready`
+            : "Waiting for Material"
         }
         action={
-          <Link
-            href="/notes"
-            className="inline-flex items-center gap-2 rounded-xl border border-indigo-400/35 bg-indigo-500/15 px-4 py-2.5 text-sm font-semibold text-indigo-200 transition hover:bg-indigo-500/25 hover:text-white"
-          >
-            Go to Smart Notes
-            <ArrowRight className="h-4 w-4" />
-          </Link>
+          activeDocument ? (
+            <Link
+              href="/notes"
+              className="gradient-border-btn inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-white"
+            >
+              <span>Next: Generate Smart Notes</span>
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          ) : undefined
         }
       />
 
       <AiSetupBanner />
 
-      {feedbackBanner && (
-        <div className="flex flex-col justify-between gap-3 rounded-xl border border-emerald-500/35 bg-emerald-950/35 px-4 py-3 text-sm text-emerald-200 sm:flex-row sm:items-center">
-          <div className="flex items-center gap-2.5">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
-            <span>{feedbackBanner}</span>
-          </div>
-          <Link
-            href="/notes"
-            className="gradient-border-btn inline-flex shrink-0 items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold text-white"
+      {/* Main Stitch Upload Card */}
+      <GlassCard className="p-5 sm:p-7 space-y-6" accent="indigo">
+        {/* Controls Toolbar */}
+        <div className="flex flex-col gap-4 border-b border-white/[0.08] pb-5 lg:flex-row lg:items-center lg:justify-between">
+          <div
+            role="tablist"
+            aria-label="Study material source type"
+            className="inline-flex flex-wrap gap-1.5 rounded-2xl border border-white/10 bg-[#040711]/70 p-1.5"
           >
-            <Sparkles className="h-3.5 w-3.5" />
-            Generate Smart Notes
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        </div>
-      )}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "file"}
+              onClick={() => {
+                setTab("file");
+                setErrorMessage(null);
+              }}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition sm:text-sm ${
+                tab === "file"
+                  ? "bg-gradient-to-r from-indigo-500 to-violet-600 text-white shadow-sm"
+                  : "text-slate-300 hover:bg-white/[0.05] hover:text-white"
+              }`}
+            >
+              <UploadCloud className="h-4 w-4" />
+              <span>File Upload (PDF / DOCX / PPTX)</span>
+            </button>
 
-      {errorBanner && (
-        <div
-          role="alert"
-          className="flex items-start gap-2.5 rounded-xl border border-rose-500/40 bg-rose-950/40 px-4 py-3.5 text-sm text-rose-200"
-        >
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-          <span>{errorBanner}</span>
-        </div>
-      )}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "youtube"}
+              onClick={() => {
+                setTab("youtube");
+                setErrorMessage(null);
+              }}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition sm:text-sm ${
+                tab === "youtube"
+                  ? "bg-gradient-to-r from-indigo-500 to-violet-600 text-white shadow-sm"
+                  : "text-slate-300 hover:bg-white/[0.05] hover:text-white"
+              }`}
+            >
+              <Youtube className="h-4 w-4" />
+              <span>YouTube URL</span>
+            </button>
 
-      {/* Main Full-Width Upload Card */}
-      <GlassCard accent="indigo" className="p-6 sm:p-8">
-        <div className="flex flex-col gap-4 border-b border-slate-800/80 pb-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="inline-flex flex-wrap self-start rounded-xl border border-slate-800 bg-slate-950/70 p-1">
-            {[
-              { id: "file" as const, label: "PDF / DOCX / PPTX", icon: FileText },
-              { id: "youtube" as const, label: "YouTube URL", icon: Youtube },
-              { id: "text" as const, label: "Paste Text", icon: Type },
-            ].map((tab) => {
-              const Icon = tab.icon;
-              const active = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveTab(tab.id);
-                    setErrorBanner(null);
-                  }}
-                  className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition sm:text-sm ${
-                    active
-                      ? "bg-gradient-to-r from-indigo-500 to-violet-600 text-white shadow-sm"
-                      : "text-slate-400 hover:text-slate-200"
-                  }`}
-                >
-                  <Icon className="h-4 w-4" />
-                  {tab.label}
-                </button>
-              );
-            })}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "text"}
+              onClick={() => {
+                setTab("text");
+                setErrorMessage(null);
+              }}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition sm:text-sm ${
+                tab === "text"
+                  ? "bg-gradient-to-r from-indigo-500 to-violet-600 text-white shadow-sm"
+                  : "text-slate-300 hover:bg-white/[0.05] hover:text-white"
+              }`}
+            >
+              <ClipboardPaste className="h-4 w-4" />
+              <span>Paste Text</span>
+            </button>
           </div>
 
+          {/* Subject selector */}
           <div className="flex items-center gap-2.5">
             <label
               htmlFor="subject-select"
-              className="text-xs font-medium text-slate-400 sm:text-sm"
+              className="text-xs font-semibold uppercase tracking-wider text-slate-400 shrink-0"
             >
-              Subject:
+              Subject
             </label>
             <select
               id="subject-select"
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
-              className="rounded-xl border border-slate-700/80 bg-slate-900/90 px-3.5 py-2 text-xs font-medium text-slate-200 focus:border-indigo-400 focus:outline-none sm:text-sm"
+              className="rounded-xl border border-white/10 bg-slate-900/90 px-3.5 py-2 text-xs font-medium text-slate-100 outline-none focus:border-indigo-400/60 sm:text-sm"
             >
-              <option value="Machine Learning">Machine Learning</option>
-              <option value="Molecular Biology">Molecular Biology</option>
-              <option value="Macroeconomics">Macroeconomics</option>
-              <option value="Computer Science">Computer Science</option>
-              <option value="Organic Chemistry">Organic Chemistry</option>
-              <option value="General Studies">General Studies</option>
+              {SUBJECT_PRESETS.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
             </select>
           </div>
         </div>
 
-        {/* Tab 1: PDF / DOCX / PPTX Real Upload & Extraction */}
-        {activeTab === "file" && (
-          <div className="mt-6 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/25 bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-rose-200">
-                  <FileText className="h-3.5 w-3.5" /> PDF (.pdf)
-                </span>
-                <span className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/25 bg-sky-500/10 px-2.5 py-1 text-xs font-medium text-sky-200">
-                  <FileSpreadsheet className="h-3.5 w-3.5" /> Word (.docx)
-                </span>
-                <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-200">
-                  <Presentation className="h-3.5 w-3.5" /> Slides (.pptx)
-                </span>
-              </div>
-              <span className="text-xs text-slate-400">
-                Max size: 25 MB • Real multi-page text extraction
-              </span>
-            </div>
+        {/* Hidden real HTML file input connected to visible button & dropzone */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".pdf,.docx,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+          onChange={handleInputChange}
+          className="hidden"
+          aria-label="Choose study document file (PDF, DOCX, or PPTX)"
+        />
 
-            <input
-              id="study-file-input"
-              ref={fileInputRef}
-              type="file"
-              accept=".pdf,.docx,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation"
-              aria-label="Choose PDF, DOCX, or PPTX file"
-              onChange={(e) => {
-                handleFileSelection(e.target.files);
-                e.currentTarget.value = "";
-              }}
-              className="sr-only"
-            />
-
-            <div
-              role="button"
-              tabIndex={0}
-              onClick={openFilePicker}
-              onKeyDown={(e) => {
-                if ((e.key === "Enter" || e.key === " ") && !isExtracting) {
-                  e.preventDefault();
-                  openFilePicker();
-                }
-              }}
-              onDragEnter={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
-                setIsDragging(true);
-              }}
-              onDragOver={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
-                setIsDragging(true);
-              }}
-              onDragLeave={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                if (!e.currentTarget.contains(e.relatedTarget as Node)) {
-                  setIsDragging(false);
-                }
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                setIsDragging(false);
-                if (!isExtracting) {
-                  handleFileSelection(e.dataTransfer.files);
-                }
-              }}
-              className={`group flex min-h-[200px] cursor-pointer flex-col items-center justify-between gap-6 rounded-2xl border-2 border-dashed px-6 py-8 text-center transition-all duration-200 md:flex-row md:px-10 md:py-10 md:text-left ${
-                isDragging
-                  ? "border-indigo-400 bg-indigo-500/15 shadow-[0_0_40px_-10px_rgba(99,102,241,0.6)]"
-                  : "border-slate-700/80 bg-slate-950/45 hover:border-indigo-400/50 hover:bg-indigo-950/20"
-              }`}
-            >
-              <div className="flex flex-col items-center gap-5 md:flex-row md:items-center">
-                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-indigo-400/30 bg-gradient-to-br from-indigo-500/20 to-violet-500/20 text-indigo-300 transition group-hover:scale-105">
-                  {isExtracting ? (
-                    <Loader2 className="h-8 w-8 animate-spin text-indigo-300" />
-                  ) : (
-                    <UploadCloud className="h-8 w-8" />
-                  )}
+        {/* Tab 1: Desktop-grade Drag & Drop Upload Box */}
+        {tab === "file" && (
+          <div
+            onDragEnter={handleDragEnter}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+            className={`relative rounded-2xl border-2 border-dashed p-6 sm:p-10 transition-all ${
+              isDragging
+                ? "border-indigo-400 bg-indigo-500/15 shadow-[0_0_32px_-8px_rgba(99,102,241,0.5)]"
+                : "border-indigo-500/35 bg-[#040711]/55 hover:border-indigo-400/60 hover:bg-[#060b1d]/80"
+            }`}
+          >
+            <div className="flex flex-col items-center justify-between gap-6 md:flex-row">
+              <div className="flex flex-col items-center gap-4 text-center md:flex-row md:text-left">
+                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-indigo-400/30 bg-gradient-to-br from-indigo-500/20 to-violet-500/20 text-indigo-300 shadow-inner">
+                  <UploadCloud className="h-8 w-8" />
                 </div>
-
                 <div>
-                  <h3 className="text-lg font-semibold text-white">
-                    {isExtracting
-                      ? extractStatusLabel
-                      : isDragging
-                      ? "Drop your study file here"
-                      : "Drag and drop your PDF, DOCX, or PPTX file here"}
-                  </h3>
-                  <p className="mt-1 max-w-xl text-xs leading-relaxed text-slate-400 sm:text-sm">
-                    Drag directly from Windows File Explorer, or click{" "}
-                    <strong className="text-slate-200">Choose File</strong> to
-                    browse your computer. Scanned image-only PDFs are detected
-                    automatically.
+                  <h2 className="text-lg font-bold text-white">
+                    Drag & drop your study file here
+                  </h2>
+                  <p className="mt-1 text-sm text-slate-300">
+                    Supports text-based{" "}
+                    <span className="font-semibold text-indigo-300">.PDF</span>,{" "}
+                    <span className="font-semibold text-violet-300">.DOCX</span>, and{" "}
+                    <span className="font-semibold text-sky-300">.PPTX</span> files up to 25 MB.
+                  </p>
+                  <p className="mt-1 text-xs text-slate-400">
+                    Or click the button to open your desktop File Explorer.
                   </p>
                 </div>
               </div>
 
-              <div className="flex shrink-0 flex-col items-center gap-2 md:items-end">
-                <button
-                  type="button"
-                  disabled={isExtracting}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openFilePicker();
-                  }}
-                  className="gradient-border-btn inline-flex items-center gap-2.5 rounded-xl px-6 py-3 text-sm font-bold text-white disabled:opacity-50"
-                >
-                  <FileText className="h-4 w-4" />
-                  Choose File
-                </button>
-                <span className="text-[11px] text-slate-500">
-                  PDF, DOCX, or PPTX
+              <button
+                type="button"
+                disabled={isExtracting}
+                onClick={() => fileInputRef.current?.click()}
+                className="gradient-border-btn inline-flex shrink-0 items-center gap-2.5 rounded-xl px-6 py-3.5 text-sm font-semibold text-white disabled:opacity-60"
+              >
+                <FolderOpen className="h-4 w-4" />
+                <span>{isExtracting ? "Extracting..." : "Choose File"}</span>
+              </button>
+            </div>
+
+            {selectedFile && (
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-slate-900/80 px-4 py-3 text-xs">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <FileSpreadsheet className="h-4 w-4 shrink-0 text-indigo-300" />
+                  <span className="truncate font-semibold text-white">
+                    {selectedFile.name}
+                  </span>
+                </div>
+                <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 font-mono text-slate-300">
+                  {formatFileSize(selectedFile.size)}
                 </span>
               </div>
-            </div>
+            )}
           </div>
         )}
 
         {/* Tab 2: YouTube URL */}
-        {activeTab === "youtube" && (
-          <form onSubmit={handleYouTubeSubmit} className="mt-6 space-y-4">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div>
+        {tab === "youtube" && (
+          <form onSubmit={handleYoutubeExtract} className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
+              <div className="md:col-span-7">
                 <label
-                  htmlFor="yt-title"
-                  className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
+                  htmlFor="youtube-url"
+                  className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-400"
                 >
-                  Lecture Title (Optional)
+                  YouTube Lecture URL
                 </label>
                 <input
-                  id="yt-title"
+                  id="youtube-url"
+                  type="url"
+                  value={youtubeUrl}
+                  onChange={(e) => setYoutubeUrl(e.target.value)}
+                  placeholder="https://www.youtube.com/watch?v=..."
+                  className="w-full rounded-xl border border-white/10 bg-[#040711]/80 px-4 py-3 text-sm text-white placeholder:text-slate-500 outline-none focus:border-indigo-400/60"
+                />
+              </div>
+              <div className="md:col-span-5">
+                <label
+                  htmlFor="youtube-title"
+                  className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-400"
+                >
+                  Optional Title
+                </label>
+                <input
+                  id="youtube-title"
                   type="text"
                   value={youtubeTitle}
                   onChange={(e) => setYoutubeTitle(e.target.value)}
-                  placeholder="e.g., CS229 Backpropagation Lecture"
-                  className="w-full rounded-xl border border-slate-700/80 bg-slate-950/70 px-4 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
+                  placeholder="e.g., MIT Operating Systems Lecture 4"
+                  className="w-full rounded-xl border border-white/10 bg-[#040711]/80 px-4 py-3 text-sm text-white placeholder:text-slate-500 outline-none focus:border-indigo-400/60"
                 />
               </div>
-
-              <div>
-                <label
-                  htmlFor="yt-url"
-                  className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
-                >
-                  YouTube Video URL
-                </label>
-                <div className="relative">
-                  <Link2 className="absolute left-3.5 top-3 h-4 w-4 text-slate-500" />
-                  <input
-                    id="yt-url"
-                    type="url"
-                    value={youtubeUrl}
-                    onChange={(e) => setYoutubeUrl(e.target.value)}
-                    placeholder="https://www.youtube.com/watch?v=..."
-                    className="w-full rounded-xl border border-slate-700/80 bg-slate-950/70 py-2.5 pl-10 pr-4 text-sm text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
-                  />
-                </div>
-              </div>
             </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-xs text-slate-400">
-                Attempts to fetch public captions from the video. If captions are unavailable, use Paste Text.
+                Fetches publicly available captions/transcript from the YouTube video.
               </p>
               <button
                 type="submit"
                 disabled={isExtracting}
-                className="gradient-border-btn inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+                className="gradient-border-btn inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-white disabled:opacity-60"
               >
                 <Youtube className="h-4 w-4" />
-                Extract Video Captions
+                <span>{isExtracting ? "Fetching..." : "Extract Video Transcript"}</span>
               </button>
             </div>
           </form>
         )}
 
-        {/* Tab 3: Pasted Text */}
-        {activeTab === "text" && (
-          <form onSubmit={handleTextSubmit} className="mt-6 space-y-4">
+        {/* Tab 3: Paste Study Text */}
+        {tab === "text" && (
+          <form onSubmit={handleTextExtract} className="space-y-4">
             <div>
               <label
-                htmlFor="paste-title"
-                className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
+                htmlFor="pasted-title"
+                className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-400"
               >
-                Topic / Note Title
+                Topic / Lecture Title
               </label>
               <input
-                id="paste-title"
+                id="pasted-title"
                 type="text"
-                value={textTitle}
-                onChange={(e) => setTextTitle(e.target.value)}
-                placeholder="e.g., Cellular Respiration Lecture Notes"
-                className="w-full rounded-xl border border-slate-700/80 bg-slate-950/70 px-4 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
+                value={pastedTitle}
+                onChange={(e) => setPastedTitle(e.target.value)}
+                placeholder="e.g., Virtual Memory & Page Replacement"
+                className="w-full rounded-xl border border-white/10 bg-[#040711]/80 px-4 py-3 text-sm text-white placeholder:text-slate-500 outline-none focus:border-indigo-400/60"
               />
             </div>
 
             <div>
               <div className="mb-1.5 flex items-center justify-between">
                 <label
-                  htmlFor="paste-content"
-                  className="text-xs font-medium uppercase tracking-wider text-slate-400"
+                  htmlFor="pasted-text"
+                  className="text-xs font-semibold uppercase tracking-wider text-slate-400"
                 >
-                  Study Material Text
+                  Study Notes or Textbook Excerpt
                 </label>
-                <span className="text-xs text-slate-500">
-                  {wordCount} words • {pastedText.length} chars
+                <span className="font-mono text-[11px] text-slate-400">
+                  {pastedText.trim()
+                    ? pastedText.trim().split(/\s+/).length
+                    : 0}{" "}
+                  words
                 </span>
               </div>
               <textarea
-                id="paste-content"
+                id="pasted-text"
                 rows={7}
                 value={pastedText}
                 onChange={(e) => setPastedText(e.target.value)}
-                placeholder="Paste your textbook chapter, lecture transcript, or study notes here..."
-                className="w-full resize-y rounded-xl border border-slate-700/80 bg-slate-950/70 p-4 text-sm leading-relaxed text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
+                placeholder="Paste your syllabus excerpt, lecture transcript, or class notes here..."
+                className="w-full rounded-2xl border border-white/10 bg-[#040711]/80 p-4 text-sm leading-relaxed text-slate-100 placeholder:text-slate-500 outline-none focus:border-indigo-400/60"
               />
             </div>
 
-            <div className="flex flex-wrap items-center justify-end gap-3">
+            <div className="flex justify-end">
               <button
                 type="submit"
                 disabled={isExtracting}
-                className="gradient-border-btn inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+                className="gradient-border-btn inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-white disabled:opacity-60"
               >
-                <Type className="h-4 w-4" />
-                Save & Prepare Text
+                <Sparkles className="h-4 w-4" />
+                <span>{isExtracting ? "Saving..." : "Save & Extract Text"}</span>
               </button>
             </div>
           </form>
         )}
 
-        {/* Extraction Progress Bar */}
+        {/* Active Progress Bar & Feedback */}
         {isExtracting && (
-          <div
-            aria-live="polite"
-            className="mt-5 rounded-2xl border border-indigo-500/30 bg-indigo-950/30 p-4"
-          >
-            <div className="flex items-center justify-between text-xs sm:text-sm">
-              <div className="flex min-w-0 items-center gap-2.5">
-                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-indigo-300" />
-                <span className="truncate font-medium text-white">
-                  {pendingFileName ?? "Extracting document..."}
-                </span>
-                {pendingFileSize && (
-                  <span className="shrink-0 text-xs text-slate-400">
-                    ({pendingFileSize})
-                  </span>
-                )}
-              </div>
-              <span className="font-mono text-xs font-semibold text-indigo-200">
-                {extractProgress}%
-              </span>
+          <div className="space-y-2 rounded-xl border border-indigo-400/25 bg-indigo-950/25 p-4">
+            <div className="flex items-center justify-between text-xs font-medium text-indigo-200">
+              <span>{statusMessage ?? "Processing document..."}</span>
+              <span className="font-mono">{progressPercent}%</span>
             </div>
-            <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-800">
+            <div className="h-2 overflow-hidden rounded-full bg-slate-900">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-violet-500 to-sky-400 transition-all duration-150"
-                style={{ width: `${extractProgress}%` }}
+                className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-violet-500 to-sky-400 transition-all duration-300"
+                style={{ width: `${progressPercent}%` }}
               />
             </div>
           </div>
         )}
 
-        {/* Active Extracted Document Preview */}
-        {activeDocument && !isExtracting && (
-          <div className="mt-6 rounded-2xl border border-emerald-500/30 bg-emerald-950/15 p-5">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-base font-bold text-white">
-                    {activeDocument.fileName ?? activeDocument.title}
-                  </span>
-                  <StatusBadge variant="strong" label="Text Extracted" dot />
-                  {activeDocument.fileSize && (
-                    <StatusBadge variant="neutral" label={activeDocument.fileSize} />
-                  )}
-                </div>
-                <p className="mt-1 text-xs text-slate-300">
-                  {activeDocument.subject} • {activeDocument.pageCount}{" "}
-                  {activeDocument.pageCount === 1 ? "page" : "pages"} •{" "}
-                  {activeDocument.wordCount} words extracted
-                </p>
-              </div>
+        {!isExtracting && statusMessage && !errorMessage && (
+          <div
+            role="status"
+            className="flex items-start gap-3 rounded-xl border border-emerald-500/30 bg-emerald-950/25 px-4 py-3 text-sm text-emerald-200"
+          >
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+            <span>{statusMessage}</span>
+          </div>
+        )}
 
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => removeExtractedDocument(activeDocument.id)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Remove
-                </button>
-                <Link
-                  href="/chat"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/80 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-indigo-400/50 hover:text-white"
-                >
-                  <Bot className="h-3.5 w-3.5" />
-                  Ask AI Chat
-                </Link>
-                <Link
-                  href="/notes"
-                  className="gradient-border-btn inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold text-white sm:text-sm"
-                >
-                  <Sparkles className="h-4 w-4" />
-                  Generate Smart Notes
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-              </div>
-            </div>
-
-            <div className="mt-4">
-              <div className="mb-1.5 flex items-center justify-between text-xs text-slate-400">
-                <span className="font-semibold uppercase tracking-wider">
-                  Extracted Text Preview
-                </span>
-                <span>
-                  Showing {Math.min(1800, activeDocument.extractedText.length)} of{" "}
-                  {activeDocument.extractedText.length} characters
-                </span>
-              </div>
-              <pre className="max-h-52 overflow-y-auto whitespace-pre-wrap rounded-xl border border-slate-800/90 bg-slate-950/80 p-4 font-mono text-xs leading-relaxed text-slate-200">
-                {activeDocument.extractedText.slice(0, 1800)}
-                {activeDocument.extractedText.length > 1800 ? "\n\n... [truncated in preview; full text is saved for AI]" : ""}
-              </pre>
-            </div>
+        {errorMessage && (
+          <div
+            role="alert"
+            className="flex items-start gap-3 rounded-xl border border-rose-500/35 bg-rose-950/30 px-4 py-3 text-sm text-rose-200"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+            <span>{errorMessage}</span>
           </div>
         )}
       </GlassCard>
 
-      {/* Bottom: Extracted Materials & Sample Library */}
-      <GlassCard className="p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-lg font-semibold text-white">
-              Your Study Materials
-            </h2>
-            <p className="text-xs text-slate-400">
-              Select any extracted document to make it active across Smart Notes,
-              Knowledge Map, Quiz & Chatbot.
-            </p>
+      {/* Extracted Document Preview */}
+      {activeDocument && (
+        <GlassCard className="p-6 space-y-4">
+          <div className="flex flex-col gap-4 border-b border-white/[0.08] pb-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusBadge variant="strong" label="Active Extraction" dot />
+                <span className="rounded-full border border-indigo-400/25 bg-indigo-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-200">
+                  {activeDocument.sourceType.toUpperCase()}
+                </span>
+                <span className="text-xs text-slate-400">
+                  {activeDocument.subject}
+                </span>
+              </div>
+              <h2 className="mt-2 text-lg font-bold text-white">
+                {activeDocument.title}
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-400">
+                {activeDocument.pageCount}{" "}
+                {activeDocument.pageCount === 1 ? "page" : "pages"} •{" "}
+                {activeDocument.wordCount.toLocaleString()} words extracted
+                {activeDocument.fileSize ? ` • ${activeDocument.fileSize}` : ""}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Link
+                href="/chat"
+                className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 text-xs font-semibold text-slate-200 transition hover:border-sky-400/40 hover:bg-sky-500/10"
+              >
+                <Bot className="h-4 w-4 text-sky-300" />
+                <span>Ask AI Chat</span>
+              </Link>
+              <Link
+                href="/notes"
+                className="gradient-border-btn inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold text-white"
+              >
+                <Sparkles className="h-4 w-4" />
+                <span>Generate Smart Notes</span>
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
           </div>
-          <StatusBadge variant="neutral" label={`${materials.length} Items`} />
-        </div>
 
-        <div className="mt-5 grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
-          {materials.map((item) => {
-            const meta = sourceBadge(item.sourceType);
-            const Icon = meta.icon;
-            const isExtracted = extractedDocuments.some((d) => d.id === item.id);
-            const isActive = activeDocument?.id === item.id;
-
-            return (
-              <div
-                key={item.id}
-                onClick={() => {
-                  if (isExtracted) setActiveDocumentId(item.id);
-                }}
-                className={`rounded-xl border p-3.5 transition ${
-                  isExtracted ? "cursor-pointer" : ""
-                } ${
-                  isActive
-                    ? "border-emerald-400/50 bg-emerald-950/20"
-                    : "border-slate-800/80 bg-slate-950/50 hover:border-indigo-400/30"
+          {activeDocument.pages.length > 1 && (
+            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1">
+              <button
+                type="button"
+                onClick={() => setPreviewPageIndex("all")}
+                className={`shrink-0 rounded-lg px-3 py-1 text-xs font-semibold transition ${
+                  previewPageIndex === "all"
+                    ? "bg-indigo-500/25 text-indigo-200 border border-indigo-400/40"
+                    : "bg-white/[0.03] text-slate-400 border border-white/[0.06] hover:text-white"
                 }`}
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex min-w-0 items-start gap-3">
-                    <div
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${meta.color}`}
-                    >
-                      <Icon className="h-4 w-4" />
+                All Pages ({activeDocument.pageCount})
+              </button>
+              {activeDocument.pages.map((p, idx) => (
+                <button
+                  key={p.pageNumber}
+                  type="button"
+                  onClick={() => setPreviewPageIndex(idx)}
+                  className={`shrink-0 rounded-lg px-3 py-1 text-xs font-semibold transition ${
+                    previewPageIndex === idx
+                      ? "bg-indigo-500/25 text-indigo-200 border border-indigo-400/40"
+                      : "bg-white/[0.03] text-slate-400 border border-white/[0.06] hover:text-white"
+                  }`}
+                >
+                  Page {p.pageNumber}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="max-h-72 overflow-y-auto rounded-2xl border border-white/10 bg-[#040711]/85 p-4 font-mono text-xs leading-relaxed text-slate-300 whitespace-pre-wrap">
+            {previewText}
+          </div>
+        </GlassCard>
+      )}
+
+      {/* Uploaded Study Materials Grid */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-bold text-white sm:text-lg">
+            Your Study Materials ({extractedDocuments.length})
+          </h2>
+          <span className="text-xs text-slate-400">
+            Click a card to make it active across Notes, Maps, Quiz & Chat
+          </span>
+        </div>
+
+        {extractedDocuments.length === 0 ? (
+          <GlassCard className="p-8 text-center">
+            <FileText className="mx-auto h-8 w-8 text-slate-500" />
+            <p className="mt-2 text-sm font-semibold text-slate-200">
+              No uploaded materials yet
+            </p>
+            <p className="mt-1 text-xs text-slate-400">
+              Upload your first PDF, DOCX, PPTX, YouTube lecture, or paste study text above.
+            </p>
+          </GlassCard>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {extractedDocuments.map((doc) => {
+              const isSelected = activeDocument?.id === doc.id;
+              return (
+                <GlassCard
+                  key={doc.id}
+                  hover
+                  accent={isSelected ? "indigo" : "none"}
+                  className="p-4 flex flex-col justify-between gap-4"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="rounded-md border border-indigo-400/25 bg-indigo-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-indigo-200">
+                        {doc.sourceType}
+                      </span>
+                      {isSelected && (
+                        <StatusBadge variant="strong" label="Active" dot />
+                      )}
                     </div>
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-semibold text-slate-100">
-                        {item.fileName ?? item.title}
-                      </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-400">
-                        <span>{item.subject}</span>
-                        {item.fileSize && <span>• {item.fileSize}</span>}
-                        {item.wordCount && <span>• {item.wordCount} words</span>}
-                        {item.pageCount && <span>• {item.pageCount}p</span>}
-                      </div>
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <StatusBadge
-                          variant={
-                            isActive
-                              ? "strong"
-                              : item.isDemoSample
-                              ? "demo"
-                              : "info"
-                          }
-                          label={
-                            isActive
-                              ? "Active Document"
-                              : item.isDemoSample
-                              ? "Sample Data"
-                              : "Extracted"
-                          }
-                        />
-                      </div>
-                    </div>
+                    <h3 className="line-clamp-2 text-sm font-bold text-white">
+                      {doc.title}
+                    </h3>
+                    <p className="text-xs text-slate-400">
+                      {doc.subject} • {doc.pageCount}{" "}
+                      {doc.pageCount === 1 ? "page" : "pages"} •{" "}
+                      {doc.wordCount.toLocaleString()} words
+                      {doc.fileSize ? ` • ${doc.fileSize}` : ""}
+                    </p>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      removeMaterial(item.id);
-                    }}
-                    aria-label={`Remove ${item.fileName ?? item.title}`}
-                    className="rounded-lg p-1.5 text-slate-500 transition hover:bg-rose-500/15 hover:text-rose-300"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </GlassCard>
+                  <div className="flex items-center justify-between gap-2 border-t border-white/[0.07] pt-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveDocumentId(doc.id);
+                        setPreviewPageIndex("all");
+                      }}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                        isSelected
+                          ? "bg-indigo-500/20 text-indigo-200"
+                          : "bg-white/[0.05] text-slate-200 hover:bg-indigo-500/20 hover:text-white"
+                      }`}
+                    >
+                      {isSelected ? "Selected" : "Set Active"}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => removeExtractedDocument(doc.id)}
+                      aria-label={`Remove ${doc.title}`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-transparent px-2.5 py-1.5 text-xs font-medium text-slate-400 transition hover:border-rose-500/30 hover:bg-rose-500/10 hover:text-rose-300"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>Remove</span>
+                    </button>
+                  </div>
+                </GlassCard>
+              );
+            })}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

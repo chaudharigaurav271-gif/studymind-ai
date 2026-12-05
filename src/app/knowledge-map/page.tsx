@@ -279,30 +279,50 @@ export default function KnowledgeMapPage() {
         {/* Interactive Canvas */}
         <GlassCard accent="indigo" className="overflow-hidden p-4 sm:p-5 xl:col-span-8">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <Network className="h-4 w-4 text-indigo-300" />
-              <span className="text-sm font-semibold text-white">
-                {activeGraph.subject}: {activeGraph.mainTopic}
-              </span>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="inline-flex items-center gap-2 rounded-xl border border-indigo-400/25 bg-indigo-500/10 px-3 py-1.5">
+                <Network className="h-4 w-4 text-indigo-300" />
+                <span className="text-xs font-semibold text-white sm:text-sm">
+                  {activeGraph.subject}: {activeGraph.mainTopic}
+                </span>
+                <span className="rounded-full bg-white/10 px-2 py-0.5 font-mono text-[10px] text-indigo-200">
+                  {activeGraph.nodes.length} nodes • {edges.length} edges
+                </span>
+              </div>
+
+              <div className="flex items-center gap-3 rounded-xl border border-white/[0.08] bg-[#040711]/70 px-3 py-1.5 text-[11px] font-medium text-slate-300">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                  Strong
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-amber-400" />
+                  Medium
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-rose-400" />
+                  Weak
+                </span>
+              </div>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-slate-950/75 p-1">
               <button
                 type="button"
                 onClick={() => setZoom((z) => Math.max(0.8, +(z - 0.1).toFixed(1)))}
                 aria-label="Zoom out"
-                className="rounded-lg border border-slate-700/80 bg-slate-900/80 p-1.5 text-slate-300 transition hover:border-indigo-400/50 hover:text-white"
+                className="rounded-lg p-1.5 text-slate-300 transition hover:bg-white/10 hover:text-white"
               >
                 <ZoomOut className="h-4 w-4" />
               </button>
-              <span className="w-12 text-center font-mono text-xs text-slate-400">
+              <span className="w-12 text-center font-mono text-xs text-slate-300">
                 {Math.round(zoom * 100)}%
               </span>
               <button
                 type="button"
                 onClick={() => setZoom((z) => Math.min(1.3, +(z + 0.1).toFixed(1)))}
                 aria-label="Zoom in"
-                className="rounded-lg border border-slate-700/80 bg-slate-900/80 p-1.5 text-slate-300 transition hover:border-indigo-400/50 hover:text-white"
+                className="rounded-lg p-1.5 text-slate-300 transition hover:bg-white/10 hover:text-white"
               >
                 <ZoomIn className="h-4 w-4" />
               </button>
@@ -310,14 +330,15 @@ export default function KnowledgeMapPage() {
                 type="button"
                 onClick={() => setZoom(1)}
                 aria-label="Reset zoom"
-                className="rounded-lg border border-slate-700/80 bg-slate-900/80 p-1.5 text-slate-300 transition hover:border-indigo-400/50 hover:text-white"
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-300 transition hover:bg-white/10 hover:text-white"
               >
-                <Maximize2 className="h-4 w-4" />
+                <Maximize2 className="h-3.5 w-3.5" />
+                <span>Fit</span>
               </button>
             </div>
           </div>
 
-          <div className="relative overflow-auto rounded-2xl border border-slate-800/80 bg-[#040814]/90">
+          <div className="canvas-grid relative overflow-auto rounded-2xl border border-white/[0.08]">
             <div
               className="origin-center transition-transform duration-300 ease-out"
               style={{ transform: `scale(${zoom})` }}
@@ -371,8 +392,18 @@ export default function KnowledgeMapPage() {
                   return (
                     <g
                       key={node.id}
+                      role="button"
+                      tabIndex={0}
+                      aria-pressed={isSelected}
+                      aria-label={`${node.label} (${node.role} node, ${style.badgeLabel})`}
                       onClick={() => setSelectedNodeId(node.id)}
-                      className="cursor-pointer"
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setSelectedNodeId(node.id);
+                        }
+                      }}
+                      className="cursor-pointer focus:outline-none"
                     >
                       {isSelected && (
                         <rect
