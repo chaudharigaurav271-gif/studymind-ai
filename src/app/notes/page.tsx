@@ -1,20 +1,24 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
+  ArrowLeft,
   ArrowRight,
   Bookmark,
   BookOpenText,
   Check,
+  CheckCircle2,
   Copy,
   Download,
   FileText,
   HelpCircle,
+  Layers,
   Lightbulb,
   ListChecks,
   Loader2,
+  RotateCw,
   Search,
   Sparkles,
 } from "lucide-react";
@@ -50,6 +54,10 @@ export default function SmartNotesPage() {
   const [copied, setCopied] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [studyMode, setStudyMode] = useState<"notes" | "flashcards">("notes");
+  const [cardIndex, setCardIndex] = useState(0);
+  const [cardFlipped, setCardFlipped] = useState(false);
+  const [masteredCardIds, setMasteredCardIds] = useState<string[]>([]);
 
   const aiNoteForActiveDoc = activeDocument
     ? aiNotesByDocId[activeDocument.id] ?? null
@@ -129,6 +137,66 @@ export default function SmartNotesPage() {
 
   const isBookmarked = bookmarkedNoteIds.includes(activeNote.id);
   const normalizedQuery = searchQuery.trim().toLowerCase();
+
+  const flashcards = useMemo(() => {
+    const cards: { id: string; tag: string; front: string; back: string }[] = [];
+    activeNote.definitions.forEach((d) => {
+      cards.push({
+        id: `${activeNote.id}-def-${d.id}`,
+        tag: d.tag ? `Definition • ${d.tag}` : "Definition",
+        front: d.term,
+        back: d.definition,
+      });
+    });
+    activeNote.examQuestions?.forEach((eq) => {
+      cards.push({
+        id: `${activeNote.id}-eq-${eq.id}`,
+        tag: "Exam Question",
+        front: eq.question,
+        back: eq.answerHint,
+      });
+    });
+    activeNote.keyPoints.forEach((kp) => {
+      cards.push({
+        id: `${activeNote.id}-kp-${kp.id}`,
+        tag: "Key Concept",
+        front: kp.title,
+        back: kp.detail,
+      });
+    });
+    return cards;
+  }, [activeNote]);
+
+  const safeCardIndex =
+    flashcards.length > 0 ? Math.min(cardIndex, flashcards.length - 1) : 0;
+  const currentFlashcard = flashcards[safeCardIndex] ?? null;
+
+  useEffect(() => {
+    if (studyMode !== "flashcards" || flashcards.length === 0) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT")
+      ) {
+        return;
+      }
+      if (e.code === "Space") {
+        e.preventDefault();
+        setCardFlipped((prev) => !prev);
+      } else if (e.key === "ArrowRight") {
+        setCardIndex((prev) => (prev + 1) % flashcards.length);
+        setCardFlipped(false);
+      } else if (e.key === "ArrowLeft") {
+        setCardIndex((prev) => (prev - 1 + flashcards.length) % flashcards.length);
+        setCardFlipped(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [studyMode, flashcards.length]);
 
   const filteredDefinitions = useMemo(() => {
     if (!normalizedQuery) return activeNote.definitions;
@@ -477,41 +545,179 @@ export default function SmartNotesPage() {
         <div className="space-y-6 lg:col-span-8">
           <div id="section-summary">
           <GlassCard accent="indigo" className="p-6">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <StatusBadge
-                variant={activeNote.isSampleData ? "demo" : "strong"}
-                label={activeNote.sourceLabel}
-                dot
-              />
-              <span className="text-xs text-slate-400">
-                {activeNote.readTime} • {activeNote.updatedAt}
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusBadge
+                  variant={activeNote.isSampleData ? "demo" : "strong"}
+                  label={activeNote.sourceLabel}
+                  dot
+                />
+                <span className="text-xs text-slate-400">
+                  {activeNote.readTime} • {activeNote.updatedAt}
+                </span>
+              </div>
+
+              <div
+                role="group"
+                aria-label="Study display mode"
+                className="inline-flex rounded-xl border border-white/10 bg-[#040711]/75 p-1"
+              >
+                <button
+                  type="button"
+                  aria-pressed={studyMode === "notes"}
+                  onClick={() => setStudyMode("notes")}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    studyMode === "notes"
+                      ? "bg-indigo-500 text-white"
+                      : "text-slate-400 hover:text-white"
+                  }`}
+                >
+                  <BookOpenText className="h-3.5 w-3.5" />
+                  Read Notes
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={studyMode === "flashcards"}
+                  onClick={() => {
+                    setStudyMode("flashcards");
+                    setCardIndex(0);
+                    setCardFlipped(false);
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    studyMode === "flashcards"
+                      ? "bg-gradient-to-r from-indigo-500 to-violet-600 text-white"
+                      : "text-slate-400 hover:text-white"
+                  }`}
+                >
+                  <Layers className="h-3.5 w-3.5" />
+                  Flashcards ({flashcards.length})
+                </button>
+              </div>
             </div>
 
             <h2 className="mt-3 text-xl font-bold text-white sm:text-2xl">
               {activeNote.title}
             </h2>
 
-            {activeNote.simpleExplanation && (
-              <div className="mt-4 rounded-2xl border border-sky-500/25 bg-sky-950/25 p-5">
-                <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-sky-300">
-                  Simple Explanation
+            {studyMode === "flashcards" && currentFlashcard ? (
+              <div className="mt-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+                  <span>
+                    Card{" "}
+                    <strong className="text-white">
+                      {safeCardIndex + 1} / {flashcards.length}
+                    </strong>{" "}
+                    •{" "}
+                    <strong className="text-emerald-300">
+                      {
+                        flashcards.filter((c) =>
+                          masteredCardIds.includes(c.id)
+                        ).length
+                      }
+                    </strong>{" "}
+                    mastered
+                  </span>
+                  <span className="hidden sm:inline font-mono text-[11px] text-slate-500">
+                    Space to flip • ← / → to navigate
+                  </span>
                 </div>
-                <p className="text-sm leading-relaxed text-slate-100 sm:text-base">
-                  {activeNote.simpleExplanation}
-                </p>
-              </div>
-            )}
 
-            <div className="mt-4 rounded-2xl border border-indigo-500/25 bg-indigo-950/25 p-5">
-              <div className="mb-1.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-indigo-300">
-                <Sparkles className="h-4 w-4" />
-                Short Summary
+                <button
+                  type="button"
+                  onClick={() => setCardFlipped((prev) => !prev)}
+                  className={`group flex min-h-[220px] w-full flex-col items-center justify-center rounded-2xl border p-6 text-center transition-all duration-300 sm:p-8 ${
+                    cardFlipped
+                      ? "border-emerald-400/40 bg-gradient-to-br from-emerald-950/35 via-[#070d1f] to-indigo-950/35"
+                      : "border-indigo-400/35 bg-gradient-to-br from-indigo-950/35 via-[#060a18] to-violet-950/30 hover:border-indigo-400/60"
+                  }`}
+                >
+                  <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-indigo-200">
+                    {cardFlipped ? "Answer / Explanation" : currentFlashcard.tag}
+                  </span>
+                  <p className="mt-4 max-w-xl text-base font-semibold leading-relaxed text-white sm:text-lg">
+                    {cardFlipped ? currentFlashcard.back : currentFlashcard.front}
+                  </p>
+                  <span className="mt-5 inline-flex items-center gap-1.5 text-xs font-medium text-indigo-300/90">
+                    <RotateCw className="h-3.5 w-3.5" />
+                    {cardFlipped ? "Click to see prompt" : "Click to reveal answer"}
+                  </span>
+                </button>
+
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCardIndex(
+                          (prev) => (prev - 1 + flashcards.length) % flashcards.length
+                        );
+                        setCardFlipped(false);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-indigo-400/45 hover:text-white"
+                    >
+                      <ArrowLeft className="h-3.5 w-3.5" />
+                      Prev
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCardIndex((prev) => (prev + 1) % flashcards.length);
+                        setCardFlipped(false);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-indigo-400/45 hover:text-white"
+                    >
+                      Next
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const id = currentFlashcard.id;
+                      setMasteredCardIds((prev) =>
+                        prev.includes(id)
+                          ? prev.filter((item) => item !== id)
+                          : [...prev, id]
+                      );
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-xs font-semibold transition ${
+                      masteredCardIds.includes(currentFlashcard.id)
+                        ? "border-emerald-400/50 bg-emerald-500/20 text-emerald-200"
+                        : "border-indigo-400/35 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/25"
+                    }`}
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    {masteredCardIds.includes(currentFlashcard.id)
+                      ? "Mastered"
+                      : "Mark Mastered"}
+                  </button>
+                </div>
               </div>
-              <p className="text-sm leading-relaxed text-slate-200 sm:text-base">
-                {activeNote.summary}
-              </p>
-            </div>
+            ) : (
+              <>
+                {activeNote.simpleExplanation && (
+                  <div className="mt-4 rounded-2xl border border-sky-500/25 bg-sky-950/25 p-5">
+                    <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-sky-300">
+                      Simple Explanation
+                    </div>
+                    <p className="text-sm leading-relaxed text-slate-100 sm:text-base">
+                      {activeNote.simpleExplanation}
+                    </p>
+                  </div>
+                )}
+
+                <div className="mt-4 rounded-2xl border border-indigo-500/25 bg-indigo-950/25 p-5">
+                  <div className="mb-1.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-indigo-300">
+                    <Sparkles className="h-4 w-4" />
+                    Short Summary
+                  </div>
+                  <p className="text-sm leading-relaxed text-slate-200 sm:text-base">
+                    {activeNote.summary}
+                  </p>
+                </div>
+              </>
+            )}
           </GlassCard>
           </div>
 

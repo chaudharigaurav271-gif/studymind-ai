@@ -24,6 +24,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { DemoNotice } from "@/components/ui/DemoNotice";
 import { JourneyStepBar } from "@/components/ui/JourneyStepBar";
 import { AiSetupBanner } from "@/components/ui/AiSetupBanner";
+import { ProgressRing } from "@/components/ui/ProgressRing";
 import { SAMPLE_QUIZ_QUESTIONS, SAMPLE_TEACH_TOPICS } from "@/data/sampleData";
 import { useStudy } from "@/context/StudyContext";
 import {
@@ -43,7 +44,8 @@ function formatElapsed(seconds: number): string {
 
 function TeachMeContent() {
   const searchParams = useSearchParams();
-  const initialTopicParam = searchParams.get("topic");
+  const initialTopicParam = searchParams.get("topic")?.trim() ?? "";
+  const initialModeParam = searchParams.get("mode");
   const {
     activeDocument,
     aiQuizzesByDocId,
@@ -53,11 +55,17 @@ function TeachMeContent() {
     aiConfigured,
   } = useStudy();
 
+  const matchedSampleTopic = SAMPLE_TEACH_TOPICS.find(
+    (t) =>
+      t.id === initialTopicParam ||
+      t.topic.toLowerCase() === initialTopicParam.toLowerCase()
+  );
   const initialSampleTopic =
-    SAMPLE_TEACH_TOPICS.find((t) => t.id === initialTopicParam)?.id ??
-    SAMPLE_TEACH_TOPICS[0].id;
+    matchedSampleTopic?.id ?? SAMPLE_TEACH_TOPICS[0].id;
 
-  const [mode, setMode] = useState<QuizMode>("mcq");
+  const [mode, setMode] = useState<QuizMode>(
+    initialModeParam === "teach" ? "teach" : "mcq"
+  );
   const [sourceChoice, setSourceChoice] = useState<"ai" | "sample">(
     activeDocument ? "ai" : "sample"
   );
@@ -75,7 +83,9 @@ function TeachMeContent() {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
   // Teach Me Mode state
-  const [teachTopicInput, setTeachTopicInput] = useState("");
+  const [teachTopicInput, setTeachTopicInput] = useState(
+    matchedSampleTopic ? matchedSampleTopic.topic : initialTopicParam
+  );
   const [explanation, setExplanation] = useState("");
   const [isEvaluatingTeach, setIsEvaluatingTeach] = useState(false);
   const [teachError, setTeachError] = useState<string | null>(null);
@@ -634,39 +644,14 @@ function TeachMeContent() {
                     const pct = Math.round(
                       (quizScore / Math.max(1, activeQuestions.length)) * 100
                     );
-                    const circumference = 213.6;
-                    const dashOffset =
-                      circumference - (pct / 100) * circumference;
                     return (
                       <div className="flex items-center gap-4 rounded-2xl border border-indigo-500/30 bg-indigo-950/30 p-4">
-                        <div className="relative h-20 w-20 shrink-0">
-                          <svg className="h-20 w-20 -rotate-90" viewBox="0 0 80 80">
-                            <circle
-                              cx="40"
-                              cy="40"
-                              r="34"
-                              fill="none"
-                              stroke="rgba(148, 163, 184, 0.16)"
-                              strokeWidth="7"
-                            />
-                            <circle
-                              cx="40"
-                              cy="40"
-                              r="34"
-                              fill="none"
-                              stroke="#6366F1"
-                              strokeDasharray={circumference}
-                              strokeDashoffset={dashOffset}
-                              strokeLinecap="round"
-                              strokeWidth="7"
-                            />
-                          </svg>
-                          <div className="absolute inset-0 flex items-center justify-center">
-                            <span className="font-mono text-base font-bold text-white">
-                              {pct}%
-                            </span>
-                          </div>
-                        </div>
+                        <ProgressRing
+                          value={pct}
+                          size={80}
+                          strokeWidth={7}
+                          label={`${pct}%`}
+                        />
                         <div>
                           <div className="text-[11px] font-semibold uppercase tracking-wider text-indigo-300">
                             Session Result
@@ -704,6 +689,21 @@ function TeachMeContent() {
                           ? "Show All Questions"
                           : `Review Incorrect Answers (${incorrectAnswers.length})`}
                       </button>
+
+                      {missedConcepts[0] && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTeachTopicInput(missedConcepts[0]);
+                            setAiTeachResult(null);
+                            setTeachError(null);
+                            setMode("teach");
+                          }}
+                          className="w-full rounded-xl border border-indigo-400/35 bg-indigo-500/15 px-3.5 py-2 text-xs font-semibold text-indigo-100 transition hover:bg-indigo-500/25"
+                        >
+                          Practice &ldquo;{missedConcepts[0]}&rdquo; in Teach Me →
+                        </button>
+                      )}
                     </div>
                   ) : (
                     <div className="rounded-xl border border-emerald-500/25 bg-emerald-950/20 p-3.5 text-xs text-emerald-200">

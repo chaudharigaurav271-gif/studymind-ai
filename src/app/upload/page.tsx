@@ -234,9 +234,9 @@ export default function UploadPage() {
     setErrorMessage(null);
     setStatusMessage(null);
 
-    if (pastedText.trim().length < 25) {
+    if (pastedText.trim().length < 30) {
       setErrorMessage(
-        "Please enter at least a few sentences of study material (minimum 25 characters)."
+        "Please enter at least 30 characters of study material before extracting."
       );
       return;
     }

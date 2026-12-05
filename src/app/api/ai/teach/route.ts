@@ -75,8 +75,23 @@ Student's Explanation:
 
     return NextResponse.json({
       evaluation: {
-        ...evaluation,
-        scorePercent: Math.max(0, Math.min(100, evaluation.scorePercent)),
+        scorePercent: Math.max(0, Math.min(100, Number(evaluation.scorePercent ?? 70))),
+        overallSummary: evaluation.overallSummary || "Evaluation completed.",
+        missingConcepts: Array.isArray(evaluation.missingConcepts)
+          ? evaluation.missingConcepts
+          : [],
+        corrections: Array.isArray(evaluation.corrections)
+          ? evaluation.corrections
+          : [],
+        simpleExplanation:
+          evaluation.simpleExplanation ||
+          "Review the key terms from your study material and try explaining each link step by step.",
+        improvements: Array.isArray(evaluation.improvements)
+          ? evaluation.improvements
+          : [],
+        followUpQuestion:
+          evaluation.followUpQuestion ||
+          `Can you give one concrete example of ${topic}?`,
       },
     });
   } catch (err) {

@@ -124,21 +124,21 @@ ${excerpt}`,
     return NextResponse.json({
       notes: {
         title: generated.title || docTitle,
-        simpleExplanation: generated.simpleExplanation,
-        summary: generated.summary,
-        definitions: generated.definitions.map((d, idx) => ({
+        simpleExplanation: generated.simpleExplanation || "",
+        summary: generated.summary || "",
+        definitions: (Array.isArray(generated.definitions) ? generated.definitions : []).map((d, idx) => ({
           id: `ai-def-${idx + 1}`,
           ...d,
         })),
-        keyPoints: generated.keyPoints.map((kp, idx) => ({
+        keyPoints: (Array.isArray(generated.keyPoints) ? generated.keyPoints : []).map((kp, idx) => ({
           id: `ai-kp-${idx + 1}`,
           ...kp,
         })),
-        examples: generated.examples.map((ex, idx) => ({
+        examples: (Array.isArray(generated.examples) ? generated.examples : []).map((ex, idx) => ({
           id: `ai-ex-${idx + 1}`,
           ...ex,
         })),
-        examQuestions: generated.examQuestions.map((eq, idx) => ({
+        examQuestions: (Array.isArray(generated.examQuestions) ? generated.examQuestions : []).map((eq, idx) => ({
           id: `ai-eq-${idx + 1}`,
           ...eq,
         })),

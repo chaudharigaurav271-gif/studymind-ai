@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import {
   SAMPLE_MATERIALS,
   SAMPLE_RECENT_ACTIVITY,
@@ -184,7 +184,7 @@ function buildRealTopicPerformances(
 export function StudyProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
-  const [aiModel, setAiModel] = useState("gemini-3.8-flash");
+  const [aiModel, setAiModel] = useState("gemini-3.5-flash-lite");
 
   const [extractedDocuments, setExtractedDocuments] = useState<ExtractedDocument[]>([]);
   const [activeDocumentId, setActiveDocumentId] = useState<string | null>(null);
@@ -204,7 +204,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
   const [reviewedTopicNames, setReviewedTopicNames] = useState<string[]>([]);
   const [uploadedPdf, setUploadedPdf] = useState<UploadedPdfFile | null>(null);
 
-  const refreshAiStatus = async () => {
+  const refreshAiStatus = useCallback(async () => {
     try {
       const res = await fetch("/api/ai/status", { cache: "no-store" });
       if (res.ok) {
@@ -217,7 +217,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     } catch {
       setAiConfigured(false);
     }
-  };
+  }, []);
 
   // Load persisted state from localStorage on mount without synchronous setState in effect
   useEffect(() => {
@@ -338,7 +338,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     [quizAttempts, reviewedTopicNames]
   );
 
-  const addExtractedDocument = (doc: ExtractedDocument) => {
+  const addExtractedDocument = useCallback((doc: ExtractedDocument) => {
     setExtractedDocuments((prev) => [doc, ...prev]);
     setActiveDocumentId(doc.id);
 
@@ -380,54 +380,96 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       },
       ...prev.slice(0, 14),
     ]);
-  };
+  }, []);
 
-  const removeExtractedDocument = (id: string) => {
+  const removeExtractedDocument = useCallback((id: string) => {
     setExtractedDocuments((prev) => prev.filter((d) => d.id !== id));
     setMaterials((prev) => prev.filter((m) => m.id !== id));
     setUploadedPdf((prev) => (prev && prev.id === id ? null : prev));
     setActiveDocumentId((prev) => (prev === id ? null : prev));
-  };
+    setAiNotesByDocId((prev) => {
+      if (!(id in prev)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+    setAiMapsByDocId((prev) => {
+      if (!(id in prev)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+    setAiQuizzesByDocId((prev) => {
+      if (!(id in prev)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+    setChatByDocId((prev) => {
+      if (!(id in prev)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  }, []);
 
-  const saveAiNote = (docId: string, note: SmartNote) => {
+  const logDemoPractice = useCallback((
+    title: string,
+    subject: string,
+    category: StudyActivity["category"]
+  ) => {
+    setActivities((prev) => [
+      {
+        id: `act-${Date.now()}`,
+        title,
+        category,
+        subject,
+        durationLabel: "Completed",
+        timestamp: "Just now",
+      },
+      ...prev.slice(0, 14),
+    ]);
+  }, []);
+
+  const saveAiNote = useCallback((docId: string, note: SmartNote) => {
     setAiNotesByDocId((prev) => ({ ...prev, [docId]: note }));
     logDemoPractice(`Generated AI Smart Notes: ${note.title}`, note.subject, "notes");
-  };
+  }, [logDemoPractice]);
 
-  const saveAiMap = (docId: string, map: KnowledgeMapGraph) => {
+  const saveAiMap = useCallback((docId: string, map: KnowledgeMapGraph) => {
     setAiMapsByDocId((prev) => ({ ...prev, [docId]: map }));
     logDemoPractice(
       `Generated AI Knowledge Map: ${map.mainTopic}`,
       map.subject,
       "map"
     );
-  };
+  }, [logDemoPractice]);
 
-  const saveAiQuiz = (docId: string, questions: SmartQuizQuestion[]) => {
+  const saveAiQuiz = useCallback((docId: string, questions: SmartQuizQuestion[]) => {
     setAiQuizzesByDocId((prev) => ({ ...prev, [docId]: questions }));
-  };
+  }, []);
 
-  const saveAiStudyPlan = (plan: AiStudyPlan) => {
+  const saveAiStudyPlan = useCallback((plan: AiStudyPlan) => {
     setAiStudyPlan(plan);
     logDemoPractice("Generated Personal AI Study Plan", "Study Plan", "plan");
-  };
+  }, [logDemoPractice]);
 
-  const appendChatMessages = (docId: string, messages: ChatMessage[]) => {
+  const appendChatMessages = useCallback((docId: string, messages: ChatMessage[]) => {
     setChatByDocId((prev) => ({
       ...prev,
       [docId]: [...(prev[docId] ?? []), ...messages],
     }));
-  };
+  }, []);
 
-  const clearChatHistory = (docId: string) => {
+  const clearChatHistory = useCallback((docId: string) => {
     setChatByDocId((prev) => {
       const next = { ...prev };
       delete next[docId];
       return next;
     });
-  };
+  }, []);
 
-  const addDemoMaterial = (
+  const addDemoMaterial = useCallback((
     material: Omit<StudyMaterial, "id" | "addedAt" | "isDemoSample">
   ): string => {
     const id = `local-${Date.now()}`;
@@ -451,16 +493,13 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       ...prev.slice(0, 14),
     ]);
     return id;
-  };
+  }, []);
 
-  const removeMaterial = (id: string) => {
-    setMaterials((prev) => prev.filter((item) => item.id !== id));
-    setExtractedDocuments((prev) => prev.filter((d) => d.id !== id));
-    setUploadedPdf((prev) => (prev && prev.id === id ? null : prev));
-    setActiveDocumentId((prev) => (prev === id ? null : prev));
-  };
+  const removeMaterial = useCallback((id: string) => {
+    removeExtractedDocument(id);
+  }, [removeExtractedDocument]);
 
-  const selectUploadedPdf = (
+  const selectUploadedPdf = useCallback((
     pdf: Omit<UploadedPdfFile, "id" | "uploadedAt">
   ): UploadedPdfFile => {
     const materialId = addDemoMaterial({
@@ -478,47 +517,30 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     };
     setUploadedPdf(savedPdf);
     return savedPdf;
-  };
+  }, [addDemoMaterial]);
 
-  const clearUploadedPdf = () => {
-    if (uploadedPdf) {
-      setMaterials((list) => list.filter((item) => item.id !== uploadedPdf.id));
-      setExtractedDocuments((docs) => docs.filter((d) => d.id !== uploadedPdf.id));
-    }
-    setUploadedPdf(null);
-  };
+  const clearUploadedPdf = useCallback(() => {
+    setUploadedPdf((prev) => {
+      if (prev) {
+        removeExtractedDocument(prev.id);
+      }
+      return null;
+    });
+  }, [removeExtractedDocument]);
 
-  const toggleBookmarkNote = (noteId: string) => {
+  const toggleBookmarkNote = useCallback((noteId: string) => {
     setBookmarkedNoteIds((prev) =>
       prev.includes(noteId) ? prev.filter((id) => id !== noteId) : [...prev, noteId]
     );
-  };
+  }, []);
 
-  const markTopicReviewed = (topicName: string) => {
+  const markTopicReviewed = useCallback((topicName: string) => {
     setReviewedTopicNames((prev) =>
       prev.includes(topicName) ? prev : [...prev, topicName]
     );
-  };
+  }, []);
 
-  const logDemoPractice = (
-    title: string,
-    subject: string,
-    category: StudyActivity["category"]
-  ) => {
-    setActivities((prev) => [
-      {
-        id: `act-${Date.now()}`,
-        title,
-        category,
-        subject,
-        durationLabel: "Completed",
-        timestamp: "Just now",
-      },
-      ...prev.slice(0, 14),
-    ]);
-  };
-
-  const recordQuizAttempt = (
+  const recordQuizAttempt = useCallback((
     attempt: Omit<QuizAttempt, "id" | "completedAt" | "isSample">
   ) => {
     const newAttempt: QuizAttempt = {
@@ -545,17 +567,17 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       },
       ...prev.slice(0, 14),
     ]);
-  };
+  }, []);
 
-  const togglePlanTask = (taskId: string) => {
+  const togglePlanTask = useCallback((taskId: string) => {
     setCompletedPlanTaskIds((prev) =>
       prev.includes(taskId)
         ? prev.filter((id) => id !== taskId)
         : [...prev, taskId]
     );
-  };
+  }, []);
 
-  const resetSessionData = () => {
+  const resetSessionData = useCallback(() => {
     setExtractedDocuments([]);
     setActiveDocumentId(null);
     setMaterials(SAMPLE_MATERIALS);
@@ -575,54 +597,96 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Ignore
     }
-  };
+  }, []);
+
+  const contextValue = useMemo<StudyContextValue>(
+    () => ({
+      hydrated,
+      aiConfigured,
+      aiModel,
+      refreshAiStatus,
+      extractedDocuments,
+      activeDocument,
+      activeDocumentId,
+      setActiveDocumentId,
+      addExtractedDocument,
+      removeExtractedDocument,
+      materials,
+      activities,
+      bookmarkedNoteIds,
+      aiNotesByDocId,
+      aiMapsByDocId,
+      aiQuizzesByDocId,
+      saveAiNote,
+      saveAiMap,
+      saveAiQuiz,
+      quizAttempts,
+      realTopicPerformances,
+      topicPerformances: realTopicPerformances,
+      completedPlanTaskIds,
+      dailyStudyMinutes,
+      aiStudyPlan,
+      saveAiStudyPlan,
+      chatByDocId,
+      appendChatMessages,
+      clearChatHistory,
+      uploadedPdf,
+      addDemoMaterial,
+      removeMaterial,
+      selectUploadedPdf,
+      clearUploadedPdf,
+      toggleBookmarkNote,
+      markTopicReviewed,
+      logDemoPractice,
+      recordQuizAttempt,
+      togglePlanTask,
+      setDailyStudyMinutes,
+      resetSessionData,
+    }),
+    [
+      hydrated,
+      aiConfigured,
+      aiModel,
+      refreshAiStatus,
+      extractedDocuments,
+      activeDocument,
+      activeDocumentId,
+      addExtractedDocument,
+      removeExtractedDocument,
+      materials,
+      activities,
+      bookmarkedNoteIds,
+      aiNotesByDocId,
+      aiMapsByDocId,
+      aiQuizzesByDocId,
+      saveAiNote,
+      saveAiMap,
+      saveAiQuiz,
+      quizAttempts,
+      realTopicPerformances,
+      completedPlanTaskIds,
+      dailyStudyMinutes,
+      aiStudyPlan,
+      saveAiStudyPlan,
+      chatByDocId,
+      appendChatMessages,
+      clearChatHistory,
+      uploadedPdf,
+      addDemoMaterial,
+      removeMaterial,
+      selectUploadedPdf,
+      clearUploadedPdf,
+      toggleBookmarkNote,
+      markTopicReviewed,
+      logDemoPractice,
+      recordQuizAttempt,
+      togglePlanTask,
+      resetSessionData,
+    ]
+  );
 
   return (
-    <StudyContext.Provider
-      value={{
-        hydrated,
-        aiConfigured,
-        aiModel,
-        refreshAiStatus,
-        extractedDocuments,
-        activeDocument,
-        activeDocumentId,
-        setActiveDocumentId,
-        addExtractedDocument,
-        removeExtractedDocument,
-        materials,
-        activities,
-        bookmarkedNoteIds,
-        aiNotesByDocId,
-        aiMapsByDocId,
-        aiQuizzesByDocId,
-        saveAiNote,
-        saveAiMap,
-        saveAiQuiz,
-        quizAttempts,
-        realTopicPerformances,
-        topicPerformances: realTopicPerformances,
-        completedPlanTaskIds,
-        dailyStudyMinutes,
-        aiStudyPlan,
-        saveAiStudyPlan,
-        chatByDocId,
-        appendChatMessages,
-        clearChatHistory,
-        uploadedPdf,
-        addDemoMaterial,
-        removeMaterial,
-        selectUploadedPdf,
-        clearUploadedPdf,
-        toggleBookmarkNote,
-        markTopicReviewed,
-        logDemoPractice,
-        recordQuizAttempt,
-        togglePlanTask,
-        setDailyStudyMinutes,
-        resetSessionData,
-      }}
-    >
+    <StudyContext.Provider value={contextValue}>
       {children}
     </StudyContext.Provider>
   );

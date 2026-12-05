@@ -16,7 +16,6 @@ import {
 } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { StatusBadge } from "@/components/ui/StatusBadge";
 import { AiSetupBanner } from "@/components/ui/AiSetupBanner";
 import { useStudy } from "@/context/StudyContext";
 import { ChatMessage } from "@/types/study";
@@ -53,6 +52,10 @@ export default function StudyChatbotPage() {
   const [questionInput, setQuestionInput] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [expandedCitation, setExpandedCitation] = useState<{
+    msgId: string;
+    pageNumber: number;
+  } | null>(null);
 
   const messages: ChatMessage[] = activeDocument
     ? chatByDocId[activeDocument.id] ?? []
@@ -307,17 +310,54 @@ export default function StudyChatbotPage() {
                         <p className="whitespace-pre-wrap">{msg.content}</p>
 
                         {!isUser && msg.citedPages && msg.citedPages.length > 0 && (
-                          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-slate-800/80 pt-2">
-                            <span className="text-[11px] font-medium text-slate-400">
-                              Sources:
-                            </span>
-                            {msg.citedPages.map((page) => (
-                              <StatusBadge
-                                key={page}
-                                variant="info"
-                                label={`Page ${page}`}
-                              />
-                            ))}
+                          <div className="mt-2.5 space-y-2 border-t border-slate-800/80 pt-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-[11px] font-medium text-slate-400">
+                                Sources (click to verify):
+                              </span>
+                              {msg.citedPages.map((page) => {
+                                const isOpen =
+                                  expandedCitation?.msgId === msg.id &&
+                                  expandedCitation.pageNumber === page;
+                                return (
+                                  <button
+                                    key={page}
+                                    type="button"
+                                    aria-expanded={isOpen}
+                                    onClick={() =>
+                                      setExpandedCitation(
+                                        isOpen ? null : { msgId: msg.id, pageNumber: page }
+                                      )
+                                    }
+                                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium transition ${
+                                      isOpen
+                                        ? "border-sky-400 bg-sky-500/25 text-white"
+                                        : "border-sky-400/30 bg-sky-500/10 text-sky-300 hover:border-sky-400/60 hover:bg-sky-500/20"
+                                    }`}
+                                  >
+                                    <span>Page {page}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+
+                            {expandedCitation?.msgId === msg.id && (() => {
+                              const sourcePage = activeDocument.pages.find(
+                                (p) => p.pageNumber === expandedCitation.pageNumber
+                              );
+                              if (!sourcePage) return null;
+                              return (
+                                <div className="rounded-xl border border-sky-500/25 bg-[#02050e]/90 p-3 text-xs text-slate-300">
+                                  <div className="mb-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-sky-300">
+                                    Extracted Excerpt • Page {sourcePage.pageNumber}
+                                  </div>
+                                  <p className="max-h-36 overflow-y-auto whitespace-pre-wrap leading-relaxed">
+                                    {sourcePage.text.slice(0, 650)}
+                                    {sourcePage.text.length > 650 ? "..." : ""}
+                                  </p>
+                                </div>
+                              );
+                            })()}
                           </div>
                         )}
 

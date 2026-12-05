@@ -216,8 +216,9 @@ export async function extractPptxFromBuffer(
     }
 
     const pages: ExtractedPage[] = [];
+    const maxSlides = Math.min(slidePaths.length, 250);
 
-    for (let i = 0; i < slidePaths.length; i++) {
+    for (let i = 0; i < maxSlides; i++) {
       const xml = await zip.files[slidePaths[i]].async("text");
       const matches = [...xml.matchAll(/<a:t[^>]*>([\s\S]*?)<\/a:t>/g)];
       const slideText = cleanWhitespace(
@@ -262,19 +263,50 @@ export async function extractPptxFromBuffer(
 export function extractYouTubeVideoId(rawUrl: string): string | null {
   try {
     const parsed = new URL(rawUrl.trim());
-    if (parsed.hostname.includes("youtu.be")) {
-      const id = parsed.pathname.replace("/", "").trim();
-      return id || null;
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return null;
     }
-    if (parsed.hostname.includes("youtube.com")) {
-      if (parsed.pathname.startsWith("/shorts/")) {
-        return parsed.pathname.split("/")[2] || null;
+
+    const host = parsed.hostname.toLowerCase();
+    let candidateId: string | null = null;
+
+    if (host === "youtu.be" || host === "www.youtu.be") {
+      candidateId = parsed.pathname.replace(/^\/+/, "").split("/")[0]?.trim() || null;
+    } else if (
+      host === "youtube.com" ||
+      host === "www.youtube.com" ||
+      host === "m.youtube.com" ||
+      host === "music.youtube.com"
+    ) {
+      if (parsed.pathname.startsWith("/shorts/") || parsed.pathname.startsWith("/embed/")) {
+        candidateId = parsed.pathname.split("/")[2]?.trim() || null;
+      } else {
+        candidateId = parsed.searchParams.get("v")?.trim() || null;
       }
-      return parsed.searchParams.get("v");
     }
-    return null;
+
+    if (!candidateId || !/^[a-zA-Z0-9_-]{6,20}$/.test(candidateId)) {
+      return null;
+    }
+    return candidateId;
   } catch {
     return null;
+  }
+}
+
+function isAllowedCaptionTrackUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === "www.youtube.com" ||
+      host === "youtube.com" ||
+      host.endsWith(".youtube.com") ||
+      host.endsWith(".googlevideo.com")
+    );
+  } catch {
+    return false;
   }
 }
 
@@ -337,7 +369,7 @@ export async function extractYouTubeFromUrl(
     const preferredTrack =
       tracks.find((t) => t.languageCode?.startsWith("en")) ?? tracks[0];
 
-    if (!preferredTrack?.baseUrl) {
+    if (!preferredTrack?.baseUrl || !isAllowedCaptionTrackUrl(preferredTrack.baseUrl)) {
       throw new ExtractionError(
         "No usable caption track was found for this YouTube video. Please paste the transcript into the Text Input tab.",
         "YOUTUBE_CAPTIONS_UNAVAILABLE",

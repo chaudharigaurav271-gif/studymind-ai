@@ -155,7 +155,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    console.error("Extraction API error:", err);
+    console.error("Extraction API error:", err instanceof Error ? err.message : err);
+    if (err instanceof SyntaxError) {
+      return NextResponse.json(
+        { error: "Invalid JSON payload.", code: "INVALID_JSON" },
+        { status: 400 }
+      );
+    }
     return NextResponse.json(
       {
         error: "An unexpected error occurred while extracting document text.",

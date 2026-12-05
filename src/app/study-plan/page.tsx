@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   Circle,
   Clock,
+  Download,
   HelpCircle,
   Loader2,
   MessageSquareQuote,
@@ -22,6 +23,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { DemoNotice } from "@/components/ui/DemoNotice";
 import { JourneyStepBar } from "@/components/ui/JourneyStepBar";
 import { AiSetupBanner } from "@/components/ui/AiSetupBanner";
+import { ProgressRing } from "@/components/ui/ProgressRing";
 import { SAMPLE_TOPICS_PERFORMANCE } from "@/data/sampleData";
 import { useStudy } from "@/context/StudyContext";
 import { AiStudyPlan } from "@/types/study";
@@ -96,6 +98,36 @@ export default function PersonalStudyPlanPage() {
   const completionPercent = Math.round(
     (completedInPlan / Math.max(1, activePlan.tasks.length)) * 100
   );
+
+  const handleExportPlan = () => {
+    const lines = [
+      `# Personal Study Plan${activePlan.documentTitle ? ` — ${activePlan.documentTitle}` : ""}`,
+      `> ${activePlan.overview}`,
+      `> Progress: ${completedInPlan}/${activePlan.tasks.length} tasks (${completionPercent}%)`,
+      "",
+      ...activePlan.tasks.map((task) => {
+        const done = completedPlanTaskIds.includes(task.id) ? "x" : " ";
+        return [
+          `## [${done}] ${task.dayLabel}: ${task.topic} (${task.durationMinutes} min • ${task.priority.toUpperCase()})`,
+          `- **Revision Task:** ${task.revisionTask}`,
+          `- **Practice Question:** ${task.practiceQuestion}`,
+          "",
+        ].join("\n");
+      }),
+    ];
+
+    const blob = new Blob([lines.join("\n")], {
+      type: "text/markdown;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "studymind-study-plan.md";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
 
   const handleGenerateAiPlan = async () => {
     setErrorMsg(null);
@@ -173,6 +205,15 @@ export default function PersonalStudyPlanPage() {
                   {aiStudyPlan ? "Update AI Study Plan" : "Generate AI Study Plan"}
                 </>
               )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportPlan}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-700/80 bg-slate-900/80 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-indigo-400/50 hover:text-white sm:text-sm"
+            >
+              <Download className="h-4 w-4" />
+              Export .md
             </button>
 
             <Link
@@ -282,17 +323,25 @@ export default function PersonalStudyPlanPage() {
         </GlassCard>
 
         <GlassCard accent="violet" className="flex flex-col justify-between p-6 lg:col-span-4">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-violet-300">
-              <CalendarCheck2 className="h-4 w-4" />
-              Plan Completion
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-violet-300">
+                <CalendarCheck2 className="h-4 w-4" />
+                Plan Completion
+              </div>
+              <div className="mt-2 text-3xl font-bold text-white">
+                {completionPercent}%
+              </div>
+              <p className="mt-1 text-xs text-slate-400">
+                Check off tasks below. Progress saves automatically.
+              </p>
             </div>
-            <div className="mt-2 text-3xl font-bold text-white">
-              {completionPercent}%
-            </div>
-            <p className="mt-1 text-xs text-slate-400">
-              Check off daily tasks as you complete them. Progress saves automatically.
-            </p>
+            <ProgressRing
+              value={completionPercent}
+              size={76}
+              strokeWidth={7}
+              label={`${completedInPlan}/${activePlan.tasks.length}`}
+            />
           </div>
 
           <div className="mt-4">
@@ -395,11 +444,11 @@ export default function PersonalStudyPlanPage() {
                     Notes
                   </Link>
                   <Link
-                    href="/teach"
+                    href={`/teach?mode=teach&topic=${encodeURIComponent(task.topic)}`}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-500/20 px-3.5 py-2 text-xs font-semibold text-indigo-200 transition hover:bg-indigo-500/30 hover:text-white"
                   >
                     <MessageSquareQuote className="h-3.5 w-3.5" />
-                    Quiz
+                    Practice
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                 </div>

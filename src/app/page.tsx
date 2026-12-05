@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Activity,
@@ -13,6 +13,7 @@ import {
   FileText,
   Flame,
   Network,
+  RotateCcw,
   Sparkles,
   Target,
   Trophy,
@@ -48,7 +49,10 @@ export default function DashboardPage() {
     realTopicPerformances,
     completedPlanTaskIds,
     aiStudyPlan,
+    resetSessionData,
   } = useStudy();
+
+  const [confirmReset, setConfirmReset] = useState(false);
 
   const stats = useMemo(() => {
     const totalDocs = extractedDocuments.length;
@@ -543,9 +547,41 @@ export default function DashboardPage() {
                 Real uploads, generated notes, quizzes, and study actions
               </p>
             </div>
-            <span className="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] font-medium text-slate-300">
-              {activities.length} events
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] font-medium text-slate-300">
+                {activities.length} events
+              </span>
+              {confirmReset ? (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetSessionData();
+                      setConfirmReset(false);
+                    }}
+                    className="rounded-lg border border-rose-500/40 bg-rose-500/20 px-2.5 py-1 text-[11px] font-semibold text-rose-200 transition hover:bg-rose-500/30"
+                  >
+                    Confirm Reset
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmReset(false)}
+                    className="rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[11px] text-slate-300 hover:text-white"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(true)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] font-medium text-slate-400 transition hover:border-rose-500/35 hover:text-rose-200"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  Reset Session
+                </button>
+              )}
+            </div>
           </div>
 
           {activities.length > 0 ? (

@@ -340,7 +340,7 @@ export default function WeaknessDetectorPage() {
                       )}
 
                       <Link
-                        href="/teach"
+                        href={`/teach?mode=teach&topic=${encodeURIComponent(item.topic)}`}
                         className="inline-flex items-center gap-1 rounded-lg bg-indigo-500/20 px-2.5 py-1 text-xs font-semibold text-indigo-200 transition hover:bg-indigo-500/30"
                       >
                         Practice →
