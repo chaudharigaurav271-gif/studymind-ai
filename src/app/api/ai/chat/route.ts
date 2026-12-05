@@ -7,6 +7,7 @@ import { handleAiRouteError } from "@/lib/server/apiResponse";
 import { ExtractedPage } from "@/types/study";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 interface ChatResponsePayload {
   answer: string;
@@ -23,8 +24,8 @@ export async function POST(req: NextRequest) {
       history?: { role: "user" | "assistant"; content: string }[];
     };
 
-    const question = body.question?.trim() ?? "";
-    const pages = body.pages ?? [];
+    const question = (body.question?.trim() ?? "").slice(0, 2000);
+    const pages = Array.isArray(body.pages) ? body.pages : [];
 
     if (!question) {
       return NextResponse.json(

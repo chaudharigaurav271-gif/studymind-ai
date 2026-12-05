@@ -27,6 +27,7 @@ import { AiSetupBanner } from "@/components/ui/AiSetupBanner";
 import { ProgressRing } from "@/components/ui/ProgressRing";
 import { SAMPLE_QUIZ_QUESTIONS, SAMPLE_TEACH_TOPICS } from "@/data/sampleData";
 import { useStudy } from "@/context/StudyContext";
+import { safeFetchJson } from "@/lib/safeFetch";
 import {
   QuizAnswerDetail,
   QuizDifficulty,
@@ -161,7 +162,10 @@ function TeachMeContent() {
     setIsGeneratingQuiz(true);
 
     try {
-      const res = await fetch("/api/ai/quiz", {
+      const result = await safeFetchJson<{
+        questions?: Omit<SmartQuizQuestion, "topicId">[];
+        error?: string;
+      }>("/api/ai/quiz", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -173,17 +177,12 @@ function TeachMeContent() {
         }),
       });
 
-      const payload = (await res.json()) as {
-        questions?: Omit<SmartQuizQuestion, "topicId">[];
-        error?: string;
-      };
-
-      if (!res.ok || !payload.questions) {
-        setQuizError(payload.error ?? "Failed to generate quiz with Gemini.");
+      if (!result.ok || !result.data?.questions) {
+        setQuizError(result.error ?? "Failed to generate quiz with Gemini.");
         return;
       }
 
-      const mapped: SmartQuizQuestion[] = payload.questions.map((q) => ({
+      const mapped: SmartQuizQuestion[] = result.data.questions.map((q) => ({
         ...q,
         topicId: activeDocument.id,
       }));
@@ -242,7 +241,10 @@ function TeachMeContent() {
 
     setIsEvaluatingTeach(true);
     try {
-      const res = await fetch("/api/ai/teach", {
+      const result = await safeFetchJson<{
+        evaluation?: TeachEvaluationResult;
+        error?: string;
+      }>("/api/ai/teach", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -255,21 +257,17 @@ function TeachMeContent() {
         }),
       });
 
-      const payload = (await res.json()) as {
-        evaluation?: TeachEvaluationResult;
-        error?: string;
-      };
-
-      if (!res.ok || !payload.evaluation) {
+      if (!result.ok || !result.data?.evaluation) {
         setTeachError(
-          payload.error ?? "Could not analyze your explanation with Gemini."
+          result.error ?? "Could not analyze your explanation with Gemini."
         );
         return;
       }
 
-      setAiTeachResult(payload.evaluation);
+      const evaluation = result.data.evaluation;
+      setAiTeachResult(evaluation);
       logDemoPractice(
-        `Teach Me AI check: ${topicName} (${payload.evaluation.scorePercent}%)`,
+        `Teach Me AI check: ${topicName} (${evaluation.scorePercent}%)`,
         activeDocument?.subject ?? activeSampleTopic.subject,
         "teach"
       );

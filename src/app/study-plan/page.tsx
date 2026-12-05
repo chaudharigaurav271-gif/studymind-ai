@@ -26,6 +26,7 @@ import { AiSetupBanner } from "@/components/ui/AiSetupBanner";
 import { ProgressRing } from "@/components/ui/ProgressRing";
 import { SAMPLE_TOPICS_PERFORMANCE } from "@/data/sampleData";
 import { useStudy } from "@/context/StudyContext";
+import { safeFetchJson } from "@/lib/safeFetch";
 import { AiStudyPlan } from "@/types/study";
 
 export default function PersonalStudyPlanPage() {
@@ -134,7 +135,10 @@ export default function PersonalStudyPlanPage() {
     setIsGenerating(true);
 
     try {
-      const res = await fetch("/api/ai/study-plan", {
+      const result = await safeFetchJson<{
+        plan?: AiStudyPlan;
+        error?: string;
+      }>("/api/ai/study-plan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -151,19 +155,14 @@ export default function PersonalStudyPlanPage() {
         }),
       });
 
-      const payload = (await res.json()) as {
-        plan?: AiStudyPlan;
-        error?: string;
-      };
-
-      if (!res.ok || !payload.plan) {
+      if (!result.ok || !result.data?.plan) {
         setErrorMsg(
-          payload.error ?? "Failed to generate personal AI study plan."
+          result.error ?? "Failed to generate personal AI study plan."
         );
         return;
       }
 
-      saveAiStudyPlan(payload.plan);
+      saveAiStudyPlan(result.data.plan);
     } catch {
       setErrorMsg("Network error while calling /api/ai/study-plan.");
     } finally {

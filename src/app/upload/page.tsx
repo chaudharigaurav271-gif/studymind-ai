@@ -23,6 +23,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useStudy } from "@/context/StudyContext";
 import { formatFileSize, validateStudyDocumentFile } from "@/lib/pdfUpload";
+import { safeFetchJson } from "@/lib/safeFetch";
 import type { ExtractedDocument } from "@/types/study";
 
 type UploadTab = "file" | "youtube" | "text";
@@ -98,27 +99,26 @@ export default function UploadPage() {
       formData.append("file", file);
       formData.append("subject", subject.trim() || "General Studies");
 
-      const res = await fetch("/api/extract", {
+      const result = await safeFetchJson<{
+        document?: ExtractedDocument;
+        error?: string;
+      }>("/api/extract", {
         method: "POST",
         body: formData,
       });
 
-      const data = (await res.json()) as {
-        document?: ExtractedDocument;
-        error?: string;
-      };
-
-      if (!res.ok || !data.document) {
-        throw new Error(data.error ?? "Failed to extract text from file.");
+      if (!result.ok || !result.data?.document) {
+        throw new Error(result.error ?? "Failed to extract text from file.");
       }
 
+      const doc = result.data.document;
       setProgressPercent(100);
-      addExtractedDocument(data.document);
+      addExtractedDocument(doc);
       setPreviewPageIndex("all");
       setStatusMessage(
-        `Extracted ${data.document.wordCount.toLocaleString()} words across ${
-          data.document.pageCount
-        } ${data.document.pageCount === 1 ? "page" : "pages"} from "${file.name}".`
+        `Extracted ${doc.wordCount.toLocaleString()} words across ${
+          doc.pageCount
+        } ${doc.pageCount === 1 ? "page" : "pages"} from "${file.name}".`
       );
     } catch (err) {
       setProgressPercent(0);
@@ -187,7 +187,10 @@ export default function UploadPage() {
     setStatusMessage("Fetching YouTube lecture transcript...");
 
     try {
-      const res = await fetch("/api/extract", {
+      const result = await safeFetchJson<{
+        document?: ExtractedDocument;
+        error?: string;
+      }>("/api/extract", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -198,24 +201,20 @@ export default function UploadPage() {
         }),
       });
 
-      const data = (await res.json()) as {
-        document?: ExtractedDocument;
-        error?: string;
-      };
-
-      if (!res.ok || !data.document) {
+      if (!result.ok || !result.data?.document) {
         throw new Error(
-          data.error ?? "Failed to fetch captions from this YouTube video."
+          result.error ?? "Failed to fetch captions from this YouTube video."
         );
       }
 
+      const doc = result.data.document;
       setProgressPercent(100);
-      addExtractedDocument(data.document);
+      addExtractedDocument(doc);
       setPreviewPageIndex("all");
       setYoutubeUrl("");
       setYoutubeTitle("");
       setStatusMessage(
-        `Extracted ${data.document.wordCount.toLocaleString()} words from "${data.document.title}".`
+        `Extracted ${doc.wordCount.toLocaleString()} words from "${doc.title}".`
       );
     } catch (err) {
       setProgressPercent(0);
@@ -246,7 +245,10 @@ export default function UploadPage() {
     setStatusMessage("Processing your pasted study notes...");
 
     try {
-      const res = await fetch("/api/extract", {
+      const result = await safeFetchJson<{
+        document?: ExtractedDocument;
+        error?: string;
+      }>("/api/extract", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -257,22 +259,18 @@ export default function UploadPage() {
         }),
       });
 
-      const data = (await res.json()) as {
-        document?: ExtractedDocument;
-        error?: string;
-      };
-
-      if (!res.ok || !data.document) {
-        throw new Error(data.error ?? "Could not process study text.");
+      if (!result.ok || !result.data?.document) {
+        throw new Error(result.error ?? "Could not process study text.");
       }
 
+      const doc = result.data.document;
       setProgressPercent(100);
-      addExtractedDocument(data.document);
+      addExtractedDocument(doc);
       setPreviewPageIndex("all");
       setPastedTitle("");
       setPastedText("");
       setStatusMessage(
-        `Saved "${data.document.title}" (${data.document.wordCount.toLocaleString()} words).`
+        `Saved "${doc.title}" (${doc.wordCount.toLocaleString()} words).`
       );
     } catch (err) {
       setProgressPercent(0);

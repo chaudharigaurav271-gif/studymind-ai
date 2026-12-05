@@ -7,6 +7,7 @@ import { handleAiRouteError } from "@/lib/server/apiResponse";
 import { TeachEvaluationResult } from "@/types/study";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
   try {
@@ -17,8 +18,8 @@ export async function POST(req: NextRequest) {
       expectedConcepts?: string[];
     };
 
-    const topic = body.topic?.trim() || "Study Topic";
-    const studentExplanation = body.studentExplanation?.trim() ?? "";
+    const topic = (body.topic?.trim() || "Study Topic").slice(0, 200);
+    const studentExplanation = (body.studentExplanation?.trim() ?? "").slice(0, 20000);
 
     if (studentExplanation.length < 15) {
       return NextResponse.json(
@@ -36,9 +37,12 @@ export async function POST(req: NextRequest) {
         }`
       : "";
 
+    const expectedConcepts = Array.isArray(body.expectedConcepts)
+      ? body.expectedConcepts.slice(0, 15)
+      : [];
     const expectedHint =
-      body.expectedConcepts && body.expectedConcepts.length > 0
-        ? `\nKey concepts to check for: ${body.expectedConcepts.join(", ")}`
+      expectedConcepts.length > 0
+        ? `\nKey concepts to check for: ${expectedConcepts.join(", ")}`
         : "";
 
     const schema = {

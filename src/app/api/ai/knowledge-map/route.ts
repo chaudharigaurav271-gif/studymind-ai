@@ -7,6 +7,7 @@ import { handleAiRouteError } from "@/lib/server/apiResponse";
 import { KnowledgeNode } from "@/types/study";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 interface RawMapPayload {
   mainTopic: string;

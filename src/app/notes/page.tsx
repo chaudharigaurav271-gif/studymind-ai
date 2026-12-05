@@ -30,6 +30,7 @@ import { JourneyStepBar } from "@/components/ui/JourneyStepBar";
 import { AiSetupBanner } from "@/components/ui/AiSetupBanner";
 import { SAMPLE_SMART_NOTES } from "@/data/sampleData";
 import { useStudy } from "@/context/StudyContext";
+import { safeFetchJson } from "@/lib/safeFetch";
 import { SmartNote } from "@/types/study";
 
 export default function SmartNotesPage() {
@@ -79,17 +80,7 @@ export default function SmartNotesPage() {
     setIsGenerating(true);
 
     try {
-      const res = await fetch("/api/ai/notes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          documentText: activeDocument.extractedText,
-          title: activeDocument.title,
-          subject: activeDocument.subject,
-        }),
-      });
-
-      const payload = (await res.json()) as {
+      const result = await safeFetchJson<{
         notes?: {
           title: string;
           simpleExplanation: string;
@@ -100,30 +91,39 @@ export default function SmartNotesPage() {
           examQuestions: NonNullable<SmartNote["examQuestions"]>;
         };
         error?: string;
-      };
+      }>("/api/ai/notes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          documentText: activeDocument.extractedText,
+          title: activeDocument.title,
+          subject: activeDocument.subject,
+        }),
+      });
 
-      if (!res.ok || !payload.notes) {
+      if (!result.ok || !result.data?.notes) {
         setErrorMsg(
-          payload.error ?? "Failed to generate smart notes using Gemini."
+          result.error ?? "Failed to generate smart notes using Gemini."
         );
         return;
       }
+      const generatedNotes = result.data.notes;
 
       const newNote: SmartNote = {
         id: `ai-note-${activeDocument.id}`,
         documentId: activeDocument.id,
-        title: payload.notes.title,
+        title: generatedNotes.title,
         subject: activeDocument.subject,
         sourceLabel: `AI Generated from ${activeDocument.fileName ?? activeDocument.title}`,
         readTime: `${Math.max(2, Math.ceil(activeDocument.wordCount / 220))} min source`,
         updatedAt: "Generated with Gemini AI",
         isSampleData: false,
-        simpleExplanation: payload.notes.simpleExplanation,
-        summary: payload.notes.summary,
-        definitions: payload.notes.definitions,
-        keyPoints: payload.notes.keyPoints,
-        examples: payload.notes.examples,
-        examQuestions: payload.notes.examQuestions,
+        simpleExplanation: generatedNotes.simpleExplanation,
+        summary: generatedNotes.summary,
+        definitions: generatedNotes.definitions,
+        keyPoints: generatedNotes.keyPoints,
+        examples: generatedNotes.examples,
+        examQuestions: generatedNotes.examQuestions,
       };
 
       saveAiNote(activeDocument.id, newNote);

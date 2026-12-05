@@ -10,6 +10,7 @@ import { formatFileSize, validateStudyDocumentFile } from "@/lib/pdfUpload";
 import { ExtractedDocument } from "@/types/study";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
   try {

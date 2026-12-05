@@ -22,6 +22,7 @@ import { JourneyStepBar } from "@/components/ui/JourneyStepBar";
 import { AiSetupBanner } from "@/components/ui/AiSetupBanner";
 import { SAMPLE_KNOWLEDGE_MAPS } from "@/data/sampleData";
 import { useStudy } from "@/context/StudyContext";
+import { safeFetchJson } from "@/lib/safeFetch";
 import { KnowledgeMapGraph, KnowledgeNode, MasteryLevel } from "@/types/study";
 
 const MASTERY_STYLES: Record<
@@ -98,7 +99,14 @@ export default function KnowledgeMapPage() {
     setIsGenerating(true);
 
     try {
-      const res = await fetch("/api/ai/knowledge-map", {
+      const result = await safeFetchJson<{
+        map?: {
+          mainTopic: string;
+          subtitle: string;
+          nodes: KnowledgeNode[];
+        };
+        error?: string;
+      }>("/api/ai/knowledge-map", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -108,30 +116,22 @@ export default function KnowledgeMapPage() {
         }),
       });
 
-      const payload = (await res.json()) as {
-        map?: {
-          mainTopic: string;
-          subtitle: string;
-          nodes: KnowledgeNode[];
-        };
-        error?: string;
-      };
-
-      if (!res.ok || !payload.map) {
+      if (!result.ok || !result.data?.map) {
         setErrorMsg(
-          payload.error ?? "Could not generate knowledge map from Gemini."
+          result.error ?? "Could not generate knowledge map from Gemini."
         );
         return;
       }
+      const generatedMapPayload = result.data.map;
 
       const generatedGraph: KnowledgeMapGraph = {
         id: `ai-map-${activeDocument.id}`,
         documentId: activeDocument.id,
         subject: activeDocument.subject,
-        mainTopic: payload.map.mainTopic,
-        subtitle: payload.map.subtitle,
+        mainTopic: generatedMapPayload.mainTopic,
+        subtitle: generatedMapPayload.subtitle,
         isSampleData: false,
-        nodes: payload.map.nodes,
+        nodes: generatedMapPayload.nodes,
       };
 
       saveAiMap(activeDocument.id, generatedGraph);

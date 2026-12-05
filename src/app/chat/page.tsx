@@ -18,6 +18,7 @@ import { GlassCard } from "@/components/ui/GlassCard";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { AiSetupBanner } from "@/components/ui/AiSetupBanner";
 import { useStudy } from "@/context/StudyContext";
+import { safeFetchJson } from "@/lib/safeFetch";
 import { ChatMessage } from "@/types/study";
 
 const STARTER_QUESTIONS = [
@@ -80,7 +81,12 @@ export default function StudyChatbotPage() {
     setIsSending(true);
 
     try {
-      const res = await fetch("/api/ai/chat", {
+      const result = await safeFetchJson<{
+        answer?: string;
+        citedPages?: number[];
+        unsupportedNotice?: boolean;
+        error?: string;
+      }>("/api/ai/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -94,16 +100,9 @@ export default function StudyChatbotPage() {
         }),
       });
 
-      const payload = (await res.json()) as {
-        answer?: string;
-        citedPages?: number[];
-        unsupportedNotice?: boolean;
-        error?: string;
-      };
-
-      if (!res.ok || !payload.answer) {
+      if (!result.ok || !result.data?.answer) {
         const errMessage =
-          payload.error ?? "Failed to get an answer from AI Study Chatbot.";
+          result.error ?? "Failed to get an answer from AI Study Chatbot.";
         setErrorMsg(errMessage);
         appendChatMessages(activeDocument.id, [
           {
@@ -116,14 +115,17 @@ export default function StudyChatbotPage() {
         ]);
         return;
       }
+      const answerText = result.data.answer;
+      const citedPages = result.data.citedPages ?? [];
+      const unsupportedNotice = Boolean(result.data.unsupportedNotice);
 
       appendChatMessages(activeDocument.id, [
         {
           id: createChatMsgId("msg-ai"),
           role: "assistant",
-          content: payload.answer,
-          citedPages: payload.citedPages ?? [],
-          unsupportedNotice: Boolean(payload.unsupportedNotice),
+          content: answerText,
+          citedPages,
+          unsupportedNotice,
           timestamp: getCurrentTimeLabel(),
         },
       ]);

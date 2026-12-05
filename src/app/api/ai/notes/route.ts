@@ -6,6 +6,7 @@ import {
 import { handleAiRouteError } from "@/lib/server/apiResponse";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 interface GeneratedNotesPayload {
   title: string;

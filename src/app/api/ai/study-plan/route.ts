@@ -4,6 +4,7 @@ import { handleAiRouteError } from "@/lib/server/apiResponse";
 import { AiStudyPlanTask, MasteryLevel } from "@/types/study";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 interface RawPlanResponse {
   overview: string;
